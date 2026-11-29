@@ -2911,7 +2911,7 @@ let vectorLayers = [];
                 return file.name === "AP_Cadastrals.pmtiles";
             })) {
             serverFiles.push({
-                name: "APSAC_AP_Cadastrals.pmtiles",
+                name: "APSAC_AP_Cadastrals.pmtile",
                 url: "https://mute-salad-1d3b.gsaikiran11.workers.dev/"
             });
         }
