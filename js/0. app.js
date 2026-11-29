@@ -8,7 +8,7 @@
 // ------------------------------------------------------------
 
 const GITHUB_OWNER = "gsaikiran11";
-const GITHUB_REPO = "webmapsurvey";
+const GITHUB_REPO = "GIS";
 const GITHUB_BRANCH = "main";
 const GITHUB_LAYER_FOLDER = "layers";
 
@@ -16,8 +16,28 @@ const GITHUB_LAYER_FOLDER = "layers";
 // PROJECTIONS
 // ------------------------------------------------------------
 
-const DATA_PROJECTION = "EPSG:32643";   // UTM Zone 43N
-const MAP_PROJECTION = "EPSG:3857";      // OpenLayers map
+let DATA_PROJECTION = localStorage.getItem("lm3-data-projection") || "EPSG:32643";
+let MAP_PROJECTION = localStorage.getItem("lm3-map-projection") || "EPSG:32643";
+
+if (window.proj4 && ol.proj.proj4) {
+    for (var utmZone = 42; utmZone <= 45; utmZone++) {
+        var utmCode = "EPSG:326" + utmZone;
+        if (!window.proj4.defs(utmCode)) {
+            window.proj4.defs(utmCode, "+proj=utm +zone=" + utmZone + " +datum=WGS84 +units=m +no_defs");
+        }
+    }
+    for (var projIndex = 0; projIndex < localStorage.length; projIndex++) {
+        var projKey = localStorage.key(projIndex);
+        if (projKey && projKey.indexOf("lm3-proj-def-EPSG:") === 0) {
+            var storedCode = projKey.substring("lm3-proj-def-".length);
+            var storedDefinition = localStorage.getItem(projKey);
+            if (storedDefinition && !window.proj4.defs(storedCode)) {
+                window.proj4.defs(storedCode, storedDefinition);
+            }
+        }
+    }
+    ol.proj.proj4.register(window.proj4);
+}
 
 // ------------------------------------------------------------
 // BASE LAYERS
@@ -64,10 +84,10 @@ const map = new ol.Map({
 
         projection: MAP_PROJECTION,
 
-        center: ol.proj.fromLonLat([
+        center: ol.proj.transform([
             78.0,
             15.8
-        ]),
+        ], "EPSG:4326", MAP_PROJECTION),
 
         zoom: 7
 
@@ -126,6 +146,9 @@ let vectorLayers = [];
 
     var DATA_PROJ = typeof DATA_PROJECTION !== "undefined" ? DATA_PROJECTION : "EPSG:4326";
     var MAP_PROJ = typeof MAP_PROJECTION !== "undefined" ? MAP_PROJECTION : "EPSG:3857";
+    var layerProjectionGeometries = new WeakMap();
+    var layerProjectionGeometryUpdates = new WeakSet();
+    var layerProjectionGeometryTrackers = new WeakMap();
 
     var saveDebounceTmr = null;
     var pendingSave = false;
@@ -265,6 +288,76 @@ let vectorLayers = [];
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px;
 }
 
+.lm3-projections {
+    padding: 8px 10px; background: #fff; border-bottom: 1px solid #e2e8f0;
+    flex-shrink: 0;
+}
+.lm3-proj-row {
+    display: grid; grid-template-columns: 72px 1fr auto; gap: 6px;
+    align-items: center; margin-bottom: 6px;
+}
+.lm3-proj-row:last-child { margin-bottom: 0; }
+.lm3-proj-row label { font-size: 11px; font-weight: 700; color: #475569; }
+.lm3-proj-value {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: #1e293b;
+}
+.lm3-proj-row button {
+    height: 30px; border: 1px solid #2563eb; border-radius: 6px;
+    background: #2563eb; color: #fff; padding: 0 8px;
+    cursor: pointer; font: 700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.lm3-crs-overlay {
+    position: fixed; inset: 0; z-index: 62000; display: flex;
+    align-items: center; justify-content: center; padding: 16px;
+    background: rgba(15, 23, 42, .48);
+}
+.lm3-crs-dialog {
+    width: 340px; max-width: 100%; padding: 16px;
+    background: #fff; border: 1px solid #dce1e8; border-radius: 12px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .24);
+    color: #1e293b; font: 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.lm3-crs-title { margin: 0 0 5px; font-size: 15px; font-weight: 700; color: #0f172a; }
+.lm3-crs-name { margin-bottom: 12px; color: #64748b; overflow-wrap: anywhere; }
+.lm3-crs-dialog label { display: block; margin-bottom: 5px; font-weight: 700; }
+.lm3-crs-help { margin-top: 7px; color: #64748b; font-size: 10px; }
+.lm3-crs-dialog select,
+.lm3-crs-dialog input {
+    width: 100%; height: 36px; padding: 6px 9px;
+    border: 1px solid #cbd5e1; border-radius: 7px;
+    background: #fff; color: #1e293b; font: inherit;
+}
+.lm3-crs-custom { margin-top: 8px; }
+.lm3-crs-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 14px; }
+.lm3-crs-actions button {
+    min-height: 32px; padding: 0 12px; border: 1px solid #cbd5e1;
+    border-radius: 7px; background: #fff; color: #475569;
+    cursor: pointer; font-family: inherit; font-size: 11px; font-weight: 700;
+}
+.lm3-crs-actions button.primary { border-color: #2563eb; background: #2563eb; color: #fff; }
+.lm3-crs-actions button:disabled { opacity: .55; cursor: wait; }
+.lm3-attr-dialog {
+    width: min(900px, 100%); max-height: 85vh; display: flex;
+    flex-direction: column; padding: 14px; background: #fff;
+    border: 1px solid #dce1e8; border-radius: 12px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .24);
+    color: #1e293b; font: 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.lm3-attr-header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.lm3-attr-title { flex: 1; margin: 0; font-size: 15px; color: #0f172a; }
+.lm3-attr-close { border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; padding: 5px 9px; cursor: pointer; }
+.lm3-attr-note { color: #64748b; font-size: 11px; margin-bottom: 8px; }
+.lm3-attr-scroll { overflow: auto; border: 1px solid #e2e8f0; border-radius: 7px; }
+.lm3-attr-table { border-collapse: collapse; width: 100%; font-size: 11px; }
+.lm3-attr-table th, .lm3-attr-table td {
+    padding: 6px 8px; border-bottom: 1px solid #e2e8f0;
+    border-right: 1px solid #f1f5f9; text-align: left; vertical-align: top;
+    max-width: 280px; overflow-wrap: anywhere;
+}
+.lm3-attr-table th { position: sticky; top: 0; background: #f8fafc; font-weight: 700; }
+
 .lm3-scroll {
     flex: 1; overflow-y: auto;
     -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
@@ -373,6 +466,7 @@ let vectorLayers = [];
 .lm3-b:active { transform: scale(.88); }
 .lm3-b:disabled { opacity: .2; cursor: default; pointer-events: none; }
 .lm3-b.del:hover { background: #fef2f2; color: #dc2626; }
+.lm3-b.crs { width: auto; min-width: 29px; padding: 0 4px; font-size: 9px; font-weight: 800; color: #2563eb; }
 
 /* OPACITY */
 .lm3-op { display: none; align-items: center; gap: 8px; padding: 6px 2px 2px 32px; }
@@ -481,6 +575,13 @@ let vectorLayers = [];
         '  <span class="lm3-fbar-name" id="lm3fname">📁 Connected Folder</span>',
         '  <span style="font-size:9px;color:#2563eb;cursor:pointer;" id="lm3reloadfolder">🔄 Reload</span>',
         '</div>',
+        '<div class="lm3-projections">',
+        '  <div class="lm3-proj-row">',
+        '    <label>Map CRS</label>',
+        '    <span class="lm3-proj-value" id="lm3mapcrsvalue"></span>',
+        '    <button type="button" id="lm3changemapcrs">Change</button>',
+        '  </div>',
+        '</div>',
         '<div class="lm3-scroll" id="lm3sc"></div>'
     ].join("");
     document.body.appendChild(panel);
@@ -494,6 +595,9 @@ let vectorLayers = [];
     var fnameEl = document.getElementById("lm3fname");
     var reloadFolderBtn = document.getElementById("lm3reloadfolder");
     var saveDotEl = document.getElementById("lm3savedot");
+    var mapCRSValue = document.getElementById("lm3mapcrsvalue");
+    var mapCRSButton = document.getElementById("lm3changemapcrs");
+    mapCRSValue.textContent = MAP_PROJECTION;
 
     var toast = document.createElement("div");
     toast.id = "lm3-toast";
@@ -505,6 +609,409 @@ let vectorLayers = [];
         toast.textContent = m;
         toast.classList.add("sh");
         toastTmr = setTimeout(function () { toast.classList.remove("sh"); }, 2600);
+    }
+
+    function normalizeEPSG(value) {
+        var match = String(value || "").trim().toUpperCase().match(/^EPSG\s*:\s*(\d+)$/);
+        return match ? "EPSG:" + match[1] : "";
+    }
+
+    async function ensureProjection(code) {
+        code = normalizeEPSG(code);
+        if (!code) throw new Error("Enter a valid EPSG code, e.g. EPSG:32644.");
+        if (window.proj4 && ol.proj.proj4) {
+            var match = code.match(/^EPSG:(\d+)$/);
+            var epsgNumber = match ? Number(match[1]) : 0;
+            if (!window.proj4.defs(code) && epsgNumber >= 32601 && epsgNumber <= 32660) {
+                window.proj4.defs(code, "+proj=utm +zone=" + (epsgNumber - 32600) + " +datum=WGS84 +units=m +no_defs");
+            } else if (!window.proj4.defs(code) && epsgNumber >= 32701 && epsgNumber <= 32760) {
+                window.proj4.defs(code, "+proj=utm +zone=" + (epsgNumber - 32700) + " +south +datum=WGS84 +units=m +no_defs");
+            } else if (!window.proj4.defs(code) && code !== "EPSG:4326" && code !== "EPSG:3857") {
+                var response = await fetch("https://epsg.io/" + epsgNumber + ".proj4");
+                if (!response.ok) throw new Error("Projection " + code + " was not found.");
+                var definition = (await response.text()).trim();
+                if (!definition) throw new Error("Projection " + code + " has no definition.");
+                window.proj4.defs(code, definition);
+            }
+            var registeredDefinition = window.proj4.defs(code);
+            if (registeredDefinition) {
+                localStorage.setItem("lm3-proj-def-" + code, registeredDefinition);
+            }
+            ol.proj.proj4.register(window.proj4);
+        }
+        var projection = ol.proj.get(code);
+        if (!projection) throw new Error("Projection " + code + " could not be registered.");
+        return projection;
+    }
+
+    function trackLayerProjectionGeometry(feature) {
+        if (layerProjectionGeometryTrackers.has(feature)) return;
+
+        var tracker = {
+            geometry: null,
+            geometryChangeHandler: function () {
+                if (!layerProjectionGeometryUpdates.has(feature)) {
+                    layerProjectionGeometries.delete(feature);
+                }
+            },
+            featureGeometryHandler: null
+        };
+        tracker.featureGeometryHandler = function () {
+            tracker.geometryChangeHandler();
+            if (tracker.geometry) {
+                tracker.geometry.un("change", tracker.geometryChangeHandler);
+            }
+            tracker.geometry = feature.getGeometry();
+            if (tracker.geometry) {
+                tracker.geometry.on("change", tracker.geometryChangeHandler);
+            }
+        };
+        layerProjectionGeometryTrackers.set(feature, tracker);
+        feature.on("change:geometry", tracker.featureGeometryHandler);
+        tracker.featureGeometryHandler();
+    }
+
+    function setProjectionGeometry(feature, geometry) {
+        layerProjectionGeometryUpdates.add(feature);
+        try {
+            feature.setGeometry(geometry);
+        } finally {
+            layerProjectionGeometryUpdates.delete(feature);
+        }
+    }
+
+    function geometryHasCoordinates(geometry) {
+        function hasCoordinatePair(coordinates) {
+            if (!Array.isArray(coordinates)) return false;
+            if (typeof coordinates[0] === "number" &&
+                typeof coordinates[1] === "number") return true;
+            return coordinates.some(hasCoordinatePair);
+        }
+
+        if (typeof geometry.getCoordinates === "function" &&
+            hasCoordinatePair(geometry.getCoordinates())) return true;
+        return typeof geometry.getGeometries === "function" &&
+            geometry.getGeometries().some(geometryHasCoordinates);
+    }
+
+    function reinterpretLayerProjection(layer, code) {
+        var oldCode = layer.get("dataProjection") || DATA_PROJ;
+        if (code === oldCode) return;
+        if (!ol.proj.get(oldCode) || !ol.proj.get(code)) {
+            throw new Error("The current or selected layer CRS is not registered.");
+        }
+
+        var source = layer.getSource();
+        var rasterImageExtent = layer.get("rasterImageExtent");
+        if (rasterImageExtent) {
+            if (!source || typeof source.getUrl !== "function" || !source.getUrl()) {
+                throw new Error("The raster image source cannot be reprojected.");
+            }
+            layer.setSource(new ol.source.ImageStatic({
+                url: source.getUrl(),
+                imageExtent: rasterImageExtent,
+                projection: code,
+                crossOrigin: "anonymous"
+            }));
+            layer.set("importExtent", ol.proj.transformExtent(
+                rasterImageExtent,
+                code,
+                MAP_PROJ
+            ));
+        } else if (source && typeof source.getFeatures === "function") {
+            var features = source.getFeatures();
+            var transformed = features.map(function (feature) {
+                var geometry = feature.getGeometry();
+                if (!geometry) return null;
+                trackLayerProjectionGeometry(feature);
+                var sourceGeometry = layerProjectionGeometries.get(feature);
+                if (!sourceGeometry) {
+                    sourceGeometry = geometry.clone().transform(MAP_PROJ, oldCode);
+                    layerProjectionGeometries.set(feature, sourceGeometry);
+                }
+                var updatedGeometry = sourceGeometry.clone().transform(code, MAP_PROJ);
+                if (geometryHasCoordinates(updatedGeometry) &&
+                    !updatedGeometry.getExtent().every(Number.isFinite)) {
+                    throw new Error("The selected layer CRS cannot transform this geometry.");
+                }
+                return updatedGeometry;
+            });
+            features.forEach(function (feature, index) {
+                if (transformed[index]) setProjectionGeometry(feature, transformed[index]);
+            });
+        }
+        layer.set("dataProjection", code);
+    }
+
+    function openProjectionDialog(dialogTitle, targetName, currentCode, description, applyProjection) {
+        var overlay = document.createElement("div");
+        overlay.className = "lm3-crs-overlay";
+
+        var dialog = document.createElement("div");
+        dialog.className = "lm3-crs-dialog";
+        dialog.setAttribute("role", "dialog");
+        dialog.setAttribute("aria-modal", "true");
+        dialog.setAttribute("aria-labelledby", "lm3-crs-dialog-title");
+        dialog.innerHTML = [
+            '<h2 class="lm3-crs-title" id="lm3-crs-dialog-title"></h2>',
+            '<div class="lm3-crs-name"></div>',
+            '<label for="lm3-crs-select">Coordinate reference system</label>',
+            '<select id="lm3-crs-select">',
+            '  <option value="EPSG:4326">EPSG:4326 - WGS 84</option>',
+            '  <option value="EPSG:3857">EPSG:3857 - Web Mercator</option>',
+            '  <option value="EPSG:32642">EPSG:32642 - UTM 42N</option>',
+            '  <option value="EPSG:32643">EPSG:32643 - UTM 43N</option>',
+            '  <option value="EPSG:32644">EPSG:32644 - UTM 44N</option>',
+            '  <option value="EPSG:32645">EPSG:32645 - UTM 45N</option>',
+            '  <option value="custom">Other EPSG code...</option>',
+            '</select>',
+            '<input class="lm3-crs-custom" id="lm3-crs-custom" type="text" placeholder="EPSG:32644" style="display:none;">',
+            '<div class="lm3-crs-help"></div>',
+            '<div class="lm3-crs-actions">',
+            '  <button type="button" id="lm3-crs-cancel">Cancel</button>',
+            '  <button type="button" class="primary" id="lm3-crs-apply">Apply CRS</button>',
+            '</div>'
+        ].join("");
+        overlay.appendChild(dialog);
+
+        dialog.querySelector(".lm3-crs-title").textContent = dialogTitle;
+        dialog.querySelector(".lm3-crs-name").textContent = targetName;
+        dialog.querySelector(".lm3-crs-help").textContent = description;
+        var select = dialog.querySelector("#lm3-crs-select");
+        var customInput = dialog.querySelector("#lm3-crs-custom");
+        var cancelButton = dialog.querySelector("#lm3-crs-cancel");
+        var applyButton = dialog.querySelector("#lm3-crs-apply");
+
+        var standardOption = Array.prototype.some.call(select.options, function (option) {
+            return option.value === currentCode;
+        });
+        if (standardOption) {
+            select.value = currentCode;
+        } else {
+            select.value = "custom";
+            customInput.value = currentCode;
+            customInput.style.display = "block";
+        }
+
+        function closeDialog() {
+            document.removeEventListener("keydown", onDialogKeydown);
+            overlay.remove();
+        }
+        function onDialogKeydown(event) {
+            if (event.key === "Escape") closeDialog();
+        }
+
+        select.addEventListener("change", function () {
+            customInput.style.display = select.value === "custom" ? "block" : "none";
+        });
+        cancelButton.addEventListener("click", closeDialog);
+        overlay.addEventListener("click", function (event) {
+            if (event.target === overlay) closeDialog();
+        });
+        applyButton.addEventListener("click", async function () {
+            var code = normalizeEPSG(select.value === "custom" ? customInput.value : select.value);
+            if (!code) {
+                showToast("❌ Enter a valid EPSG code, e.g. EPSG:32643.");
+                return;
+            }
+            applyButton.disabled = true;
+            try {
+                var projection = await ensureProjection(code);
+                await applyProjection(code, projection);
+                closeDialog();
+            } catch (error) {
+                applyButton.disabled = false;
+                showToast("❌ " + error.message);
+            }
+        });
+        document.addEventListener("keydown", onDialogKeydown);
+        document.body.appendChild(overlay);
+    }
+
+    function changeLayerProjection(layer) {
+        openProjectionDialog(
+            "Choose layer CRS",
+            lName(layer),
+            layer.get("dataProjection") || DATA_PROJ,
+            "Coordinates will be interpreted in this CRS and transformed to the current map CRS.",
+            function (code) {
+                reinterpretLayerProjection(layer, code);
+                render();
+                zoomTo(layer);
+                autoSave();
+                showToast("✓ " + lName(layer) + " CRS set to " + code);
+            }
+        );
+    }
+
+    function changeMapProjection() {
+        openProjectionDialog(
+            "Choose map CRS",
+            "Map",
+            MAP_PROJECTION,
+            "The map view changes to this CRS. Existing vector layers are transformed to preserve their locations.",
+            function (code, newProjection) {
+                var view = map.getView();
+                var oldCode = view.getProjection().getCode();
+                if (code !== oldCode) {
+                    var oldCenter = view.getCenter();
+                    var newCenter = ol.proj.transform(oldCenter, oldCode, code);
+                    var oldResolution = view.getResolution();
+                    var resolutionPoint = ol.proj.transform(
+                        [oldCenter[0] + oldResolution, oldCenter[1]],
+                        oldCode,
+                        code
+                    );
+                    var newResolution = Math.hypot(
+                        resolutionPoint[0] - newCenter[0],
+                        resolutionPoint[1] - newCenter[1]
+                    );
+                    var size = map.getSize();
+                    if (size && size[0] > 0 && size[1] > 0) {
+                        var candidateExtent = ol.proj.transformExtent(
+                            view.calculateExtent(size),
+                            oldCode,
+                            code,
+                            16
+                        );
+                        if (candidateExtent.every(Number.isFinite) &&
+                            candidateExtent[0] < candidateExtent[2] &&
+                            candidateExtent[1] < candidateExtent[3]) {
+                            var extentResolution = Math.max(
+                                Math.max(
+                                    Math.abs(candidateExtent[0] - newCenter[0]),
+                                    Math.abs(candidateExtent[2] - newCenter[0])
+                                ) * 2 / size[0],
+                                Math.max(
+                                    Math.abs(candidateExtent[1] - newCenter[1]),
+                                    Math.abs(candidateExtent[3] - newCenter[1])
+                                ) * 2 / size[1]
+                            );
+                            if (Number.isFinite(extentResolution) && extentResolution > 0) {
+                                newResolution = Math.max(newResolution, extentResolution);
+                            }
+                        }
+                    }
+                    var geometryUpdates = [];
+                    vectorLayers.forEach(function (layer) {
+                        var source = layer.getSource();
+                        if (source && typeof source.getFeatures === "function") {
+                            source.getFeatures().forEach(function (feature) {
+                                var geometry = feature.getGeometry();
+                                if (geometry) {
+                                    geometryUpdates.push({
+                                        feature: feature,
+                                        geometry: geometry.clone().transform(oldCode, code)
+                                    });
+                                }
+                            });
+                        }
+                    });
+                    var newView = new ol.View({
+                        projection: newProjection,
+                        center: newCenter,
+                        resolution: Number.isFinite(newResolution) && newResolution > 0
+                            ? newResolution
+                            : view.getResolution(),
+                        rotation: view.getRotation()
+                    });
+                    map.setView(newView);
+                    geometryUpdates.forEach(function (update) {
+                        setProjectionGeometry(update.feature, update.geometry);
+                    });
+                }
+                MAP_PROJECTION = code;
+                MAP_PROJ = code;
+                localStorage.setItem("lm3-map-projection", code);
+                mapCRSValue.textContent = code;
+                rebuildMap();
+                render();
+                showToast("✓ Map CRS set to " + code);
+            }
+        );
+    }
+
+    mapCRSButton.addEventListener("click", changeMapProjection);
+
+    function openAttributeTable(layer) {
+        var rows = layer.get("tableRows") || [];
+        var columns = layer.get("tableColumns") || Object.keys(rows[0] || {});
+        var overlay = document.createElement("div");
+        overlay.className = "lm3-crs-overlay";
+
+        var dialog = document.createElement("div");
+        dialog.className = "lm3-attr-dialog";
+        dialog.setAttribute("role", "dialog");
+        dialog.setAttribute("aria-modal", "true");
+
+        var header = document.createElement("div");
+        header.className = "lm3-attr-header";
+        var title = document.createElement("h2");
+        title.className = "lm3-attr-title";
+        title.textContent = lName(layer);
+        var closeButton = document.createElement("button");
+        closeButton.type = "button";
+        closeButton.className = "lm3-attr-close";
+        closeButton.textContent = "Close";
+        header.appendChild(title);
+        header.appendChild(closeButton);
+
+        var note = document.createElement("div");
+        note.className = "lm3-attr-note";
+        note.textContent = "Showing " + Math.min(rows.length, 100) + " of " + rows.length + " records";
+        var scroll = document.createElement("div");
+        scroll.className = "lm3-attr-scroll";
+        var table = document.createElement("table");
+        table.className = "lm3-attr-table";
+        var thead = document.createElement("thead");
+        var headerRow = document.createElement("tr");
+        columns.forEach(function (column) {
+            var cell = document.createElement("th");
+            cell.textContent = column;
+            headerRow.appendChild(cell);
+        });
+        thead.appendChild(headerRow);
+        var tbody = document.createElement("tbody");
+
+        rows.slice(0, 100).forEach(function (row) {
+            var tr = document.createElement("tr");
+            columns.forEach(function (column) {
+                var cell = document.createElement("td");
+                var value = row[column];
+                if (value === null || typeof value === "undefined") {
+                    cell.textContent = "";
+                } else if (typeof value === "string") {
+                    cell.textContent = value;
+                } else {
+                    try { cell.textContent = JSON.stringify(value); }
+                    catch (e) { cell.textContent = String(value); }
+                }
+                tr.appendChild(cell);
+            });
+            tbody.appendChild(tr);
+        });
+
+        table.appendChild(thead);
+        table.appendChild(tbody);
+        scroll.appendChild(table);
+        dialog.appendChild(header);
+        dialog.appendChild(note);
+        dialog.appendChild(scroll);
+        overlay.appendChild(dialog);
+
+        function closeDialog() {
+            document.removeEventListener("keydown", onDialogKeydown);
+            overlay.remove();
+        }
+        function onDialogKeydown(event) {
+            if (event.key === "Escape") closeDialog();
+        }
+        closeButton.addEventListener("click", closeDialog);
+        overlay.addEventListener("click", function (event) {
+            if (event.target === overlay) closeDialog();
+        });
+        document.addEventListener("keydown", onDialogKeydown);
+        document.body.appendChild(overlay);
     }
 
     // ========================================================
@@ -530,6 +1037,7 @@ let vectorLayers = [];
                 name: lName(l),
                 visible: l.getVisible(),
                 opacity: l.getOpacity(),
+                projection: l.get("dataProjection") || DATA_PROJ,
                 order: idx
             });
         });
@@ -589,7 +1097,12 @@ let vectorLayers = [];
         if (state.layers && state.layers.length) {
             var orderMap = {};
             state.layers.forEach(function (sl, i) {
-                orderMap[sl.name] = { order: typeof sl.order === "number" ? sl.order : i, visible: sl.visible, opacity: sl.opacity };
+                orderMap[sl.name] = {
+                    order: typeof sl.order === "number" ? sl.order : i,
+                    visible: sl.visible,
+                    opacity: sl.opacity,
+                    projection: sl.projection
+                };
             });
 
             vectorLayers.forEach(function (l) {
@@ -597,6 +1110,14 @@ let vectorLayers = [];
                 if (!saved) return;
                 if (typeof saved.visible === "boolean") l.setVisible(saved.visible);
                 if (typeof saved.opacity === "number") l.setOpacity(saved.opacity);
+                if (typeof saved.projection === "string" && saved.projection !== (l.get("dataProjection") || DATA_PROJ)) {
+                    try {
+                        reinterpretLayerProjection(l, saved.projection);
+                    } catch (error) {
+                        console.error("lm3: could not restore layer CRS", lName(l), error);
+                        showToast("⚠ Could not restore CRS for " + lName(l));
+                    }
+                }
             });
 
             vectorLayers.sort(function (a, b) {
@@ -697,29 +1218,20 @@ let vectorLayers = [];
             fbarEl.classList.add("show");
             clearFolderBtn.disabled = false;
 
-            var format = new ol.format.GeoJSON({
-                dataProjection: DATA_PROJ,
-                featureProjection: MAP_PROJ
-            });
             var count = 0;
+            var failures = 0;
 
             for await (var entry of dirHandle.values()) {
-                if (entry.kind === "file" && entry.name.toLowerCase().endsWith(".geojson")) {
-                    var layerName = entry.name.replace(/\.geojson$/i, "");
+                if (entry.kind === "file" && isSupportedLayerFile(entry.name)) {
+                    var layerName = layerNameFromFile(entry.name);
                     if (vectorLayers.some(function (l) { return lName(l) === layerName; })) continue;
 
-                    var file = await entry.getFile();
-                    var text = await file.text();
-                    var geojson = JSON.parse(text);
-                    var features = format.readFeatures(geojson);
-                    var src = new ol.source.Vector({ features: features });
-
-                    var layer = new ol.layer.Vector({ source: src, visible: true });
-                    layer.set("title", layerName);
-                    layer.set("name", layerName);
-                    layer.set("isLocal", true);
-                    vectorLayers.push(layer);
-                    count++;
+                    try {
+                        count += await loadSupportedLayer(await entry.getFile(), layerName, true);
+                    } catch (error) {
+                        failures++;
+                        console.error("lm3: could not load " + entry.name, error);
+                    }
                 }
             }
 
@@ -727,9 +1239,9 @@ let vectorLayers = [];
                 rebuildMap();
                 applySavedState();
                 render();
-                showToast("✓ Loaded " + count + " local layers");
+                showToast("✓ Loaded " + count + " local layer(s)" + (failures ? "; " + failures + " failed" : ""));
             } else {
-                showToast("ℹ No new .geojson files found");
+                showToast(failures ? "❌ Could not load " + failures + " supported file(s)" : "ℹ No new supported layer files found");
             }
         } catch (e) {
             console.error(e);
@@ -743,6 +1255,10 @@ let vectorLayers = [];
         var remaining = [];
         vectorLayers.forEach(function (layer) {
             if (layer.get("isLocal") === true || layer.get("imported") === true) {
+                var disposePMTiles = layer.get("pmtilesDispose");
+                if (disposePMTiles) disposePMTiles();
+                var importObjectURL = layer.get("importObjectURL");
+                if (importObjectURL) URL.revokeObjectURL(importObjectURL);
                 try { map.removeLayer(layer); } catch (e) {}
                 try { layer.getSource().clear(true); } catch (e) {}
             } else {
@@ -781,6 +1297,7 @@ let vectorLayers = [];
         return l.get("title") || l.get("name") || "Unnamed";
     }
     function fCount(l) {
+        if (Array.isArray(l.get("tableRows"))) return l.get("tableRows").length;
         try { return l.getSource().getFeatures().length; }
         catch (e) { return 0; }
     }
@@ -809,6 +1326,10 @@ let vectorLayers = [];
         }
         if (!window.confirm('Remove "' + name + '" from map view?')) return;
         vectorLayers.splice(idx, 1);
+        var disposePMTiles = layer.get("pmtilesDispose");
+        if (disposePMTiles) disposePMTiles();
+        var importObjectURL = layer.get("importObjectURL");
+        if (importObjectURL) URL.revokeObjectURL(importObjectURL);
         try { map.removeLayer(layer); } catch (e) {}
         try {
             var src = layer.getSource();
@@ -904,6 +1425,11 @@ let vectorLayers = [];
         var fc = fCount(layer);
         var name = lName(layer);
         var isLocal = isLocalLayer(layer);
+        var metaText = layer.get("pmtilesType")
+            ? "PMTiles · " + layer.get("pmtilesType") + " tiles"
+            : Array.isArray(layer.get("tableRows"))
+                ? fc + " records · table"
+                : fc + " feature" + (fc !== 1 ? "s" : "");
 
         var row = document.createElement("div");
         row.className = "lm3-vr" + (vis ? "" : " off");
@@ -933,7 +1459,7 @@ let vectorLayers = [];
         info.innerHTML =
             '<div class="lm3-vr-name" title="' + name + '">' + name + '</div>' +
             '<div class="lm3-vr-meta">' +
-                '<span>' + fc + ' feature' + (fc !== 1 ? 's' : '') + '</span>' +
+                '<span>' + metaText + '</span>' +
                 tagHtml +
             '</div>';
 
@@ -972,6 +1498,23 @@ let vectorLayers = [];
         btns.appendChild(ub);
         btns.appendChild(db);
         btns.appendChild(ob);
+
+        if (Array.isArray(layer.get("tableRows"))) {
+            var tableButton = mkBtn("▤", "View attribute table");
+            tableButton.addEventListener("click", function (e) {
+                e.stopPropagation();
+                openAttributeTable(layer);
+            });
+            btns.appendChild(tableButton);
+        } else if (!layer.get("pmtilesType")) {
+            var crsButton = mkBtn("CRS", "Change layer CRS", "crs");
+            crsButton.title = "Layer CRS: " + (layer.get("dataProjection") || DATA_PROJ) + " (click to change)";
+            crsButton.addEventListener("click", function (e) {
+                e.stopPropagation();
+                changeLayerProjection(layer);
+            });
+            btns.appendChild(crsButton);
+        }
 
         if (isLocal) {
             var delb = mkBtn("🗑️", "Remove local layer", "del");
@@ -1015,11 +1558,23 @@ let vectorLayers = [];
     }
 
     function zoomTo(layer) {
+        if (Array.isArray(layer.get("tableRows"))) {
+            showToast("ℹ This attribute table has no geometry to zoom to");
+            return;
+        }
         var src = layer.getSource();
         if (!src) return;
-        var ext = src.getExtent();
+        var rasterImageExtent = layer.get("rasterImageExtent");
+        var dataProjection = layer.get("dataProjection") || "EPSG:4326";
+        var importExtent = layer.get("importExtent");
+        var pmtilesBounds = layer.get("pmtilesBounds");
+        var ext = rasterImageExtent
+            ? ol.proj.transformExtent(rasterImageExtent, dataProjection, MAP_PROJ)
+            : importExtent || (pmtilesBounds
+            ? ol.proj.transformExtent(pmtilesBounds, "EPSG:4326", MAP_PROJ)
+            : (typeof src.getExtent === "function" ? src.getExtent() : null));
         if (!ext || ext[0] === Infinity) {
-            showToast("⚠ Empty layer");
+            showToast("⚠ No extent available for this layer");
             return;
         }
         map.getView().fit(ext, {
@@ -1140,6 +1695,7 @@ let vectorLayers = [];
             layer.set("file", fileUrl);
             layer.set("isServer", true);
             layer.set("isLocal", false);
+            layer.set("dataProjection", DATA_PROJ);
             vectorLayers.push(layer);
             rebuildMap();
             render();
@@ -1150,18 +1706,700 @@ let vectorLayers = [];
         }
     }
 
-    async function getLocalGeoJSONFiles() {
+    function isSupportedLayerFile(name) {
+        return /\.(geojson|parquet|pmtiles)$/i.test(name) || /\.geojsonl\.7z$/i.test(name);
+    }
+
+    function layerNameFromFile(name) {
+        return name.replace(/\.(geojsonl\.7z|geojson|parquet|pmtiles)$/i, "");
+    }
+
+    function registerLoadedLayer(layer, layerName, isLocal, fileUrl, deferRefresh) {
+        layer.set("title", layerName);
+        layer.set("name", layerName);
+        layer.set("isLocal", isLocal);
+        layer.set("isServer", !isLocal);
+        if (fileUrl) layer.set("file", fileUrl);
+        vectorLayers.push(layer);
+        if (!deferRefresh) {
+            rebuildMap();
+            render();
+        }
+        return layer;
+    }
+
+    function makeVectorLayer(features, layerName, isLocal, dataProjection, fileUrl, deferRefresh) {
+        var layer = new ol.layer.Vector({
+            source: new ol.source.Vector({ features: features }),
+            visible: isLocal
+        });
+        layer.set("dataProjection", dataProjection || DATA_PROJ);
+        return registerLoadedLayer(layer, layerName, isLocal, fileUrl, deferRefresh);
+    }
+
+    var pmtilesGeometryLibraryPromise = null;
+
+    function loadPMTilesGeometryLibrary() {
+        if (window.jsts && window.jsts.io && window.jsts.io.GeoJSONReader &&
+            window.jsts.io.GeoJSONWriter) {
+            return Promise.resolve(window.jsts);
+        }
+        if (!pmtilesGeometryLibraryPromise) {
+            pmtilesGeometryLibraryPromise = new Promise(function (resolve, reject) {
+                var script = document.createElement("script");
+                script.src = "https://cdn.jsdelivr.net/npm/jsts@2.12.1/dist/jsts.min.js";
+                script.onload = function () {
+                    if (window.jsts && window.jsts.io && window.jsts.io.GeoJSONReader &&
+                        window.jsts.io.GeoJSONWriter) {
+                        resolve(window.jsts);
+                    } else {
+                        reject(new Error("JSTS geometry support did not initialize."));
+                    }
+                };
+                script.onerror = function () {
+                    reject(new Error("Could not load JSTS geometry support."));
+                };
+                document.head.appendChild(script);
+            });
+        }
+        return pmtilesGeometryLibraryPromise;
+    }
+
+    async function loadPMTiles(source, layerName, isLocal, fileUrl, deferRefresh) {
+        if (!window.pmtiles) {
+            throw new Error("PMTiles support did not load. Check the PMTiles scripts in index.html.");
+        }
+        var pmSource = source instanceof File
+            ? new window.pmtiles.FileSource(source)
+            : source;
+        var archive = new window.pmtiles.PMTiles(pmSource);
+        var header = await archive.getHeader();
+        if (header.tileType === 1) await loadPMTilesGeometryLibrary();
+        var layer;
+        var pmType;
+        var boundaryGeometries;
+
+        if (header.tileType === 1) {
+            pmType = "vector";
+            boundaryGeometries = new WeakMap();
+            layer = new ol.layer.Vector({
+                source: new ol.source.Vector(),
+                style: [
+                    new ol.style.Style({
+                        fill: new ol.style.Fill({ color: "rgba(37, 99, 235, 0.18)" })
+                    }),
+                    new ol.style.Style({
+                        geometry: function (feature) {
+                            return boundaryGeometries.get(feature) || feature.getGeometry();
+                        },
+                        stroke: new ol.style.Stroke({ color: "#2563eb", width: 1 }),
+                        image: new ol.style.Circle({
+                            radius: 3,
+                            fill: new ol.style.Fill({ color: "#2563eb" }),
+                            stroke: new ol.style.Stroke({ color: "#ffffff", width: 1 })
+                        })
+                    })
+                ]
+            });
+        } else if (header.tileType >= 2 && header.tileType <= 5) {
+            pmType = "raster";
+            layer = new ol.layer.Tile({
+                source: createPMTilesRasterSource(archive, header)
+            });
+        } else {
+            throw new Error("Unsupported PMTiles tile type: " + header.tileType);
+        }
+
+        layer.setVisible(isLocal);
+        layer.set("pmtilesType", pmType);
+        layer.set("pmtilesBounds", [header.minLon, header.minLat, header.maxLon, header.maxLat]);
+        layer.set("pmtilesZoomRange", [header.minZoom, header.maxZoom]);
+        var registeredLayer = registerLoadedLayer(layer, layerName, isLocal, fileUrl, deferRefresh);
+        if (pmType === "vector") {
+            watchPMTilesVectorLayer(registeredLayer, archive, header, boundaryGeometries);
+        }
+        return registeredLayer;
+    }
+
+    function createPMTilesTileGrid(header) {
+        return ol.tilegrid.createXYZ({
+            extent: ol.proj.get("EPSG:3857").getExtent(),
+            minZoom: header.minZoom,
+            maxZoom: header.maxZoom,
+            tileSize: [512, 512]
+        });
+    }
+
+    function transformPMTilesGeometry(geometry, tileExtent, pixelExtent, targetProjection) {
+        geometry.applyTransform(function (coordinates, output, stride) {
+            output = output || coordinates;
+            for (var i = 0; i < coordinates.length; i += stride) {
+                var mercatorX = tileExtent[0] +
+                    coordinates[i] / pixelExtent[2] * (tileExtent[2] - tileExtent[0]);
+                var mercatorY = tileExtent[3] -
+                    coordinates[i + 1] / pixelExtent[3] * (tileExtent[3] - tileExtent[1]);
+                var projected = ol.proj.transform(
+                    [mercatorX, mercatorY],
+                    "EPSG:3857",
+                    targetProjection
+                );
+                output[i] = projected[0];
+                output[i + 1] = projected[1];
+            }
+            return output;
+        });
+    }
+
+    function pmtilesPolygonBoundaryToGeoJSON(geometry) {
+        var polygons = geometry.getGeometryType() === "Polygon"
+            ? [geometry]
+            : Array.from({ length: geometry.getNumGeometries() }, function (_, index) {
+                return geometry.getGeometryN(index);
+            });
+        var coordinates = [];
+        polygons.forEach(function (polygon) {
+            var ringCount = polygon.getNumInteriorRing() + 1;
+            for (var i = 0; i < ringCount; i++) {
+                var ring = i === 0 ? polygon.getExteriorRing() : polygon.getInteriorRingN(i - 1);
+                coordinates.push(ring.getCoordinates().map(function (coordinate) {
+                    return [coordinate.x, coordinate.y];
+                }));
+            }
+        });
+        return { type: "MultiLineString", coordinates: coordinates };
+    }
+
+    function createPMTilesRasterSource(archive, header) {
+        var tileGrid = createPMTilesTileGrid(header);
+        var mimeType = {
+            2: "image/png",
+            3: "image/jpeg",
+            4: "image/webp",
+            5: "image/avif"
+        }[header.tileType];
+        var emptyTile = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+
+        return new ol.source.TileImage({
+            projection: "EPSG:3857",
+            tileGrid: tileGrid,
+            wrapX: true,
+            tileUrlFunction: function (tileCoord) {
+                return tileCoord
+                    ? "pmtiles://" + tileCoord[0] + "/" + tileCoord[1] + "/" + tileCoord[2]
+                    : undefined;
+            },
+            tileLoadFunction: function (tile, tileUrl) {
+                var match = tileUrl.match(/^pmtiles:\/\/(\d+)\/(\d+)\/(\d+)$/);
+                var image = tile.getImage();
+                if (!match) {
+                    image.src = emptyTile;
+                    return;
+                }
+
+                archive.getZxy(Number(match[1]), Number(match[2]), Number(match[3]))
+                    .then(function (tileData) {
+                        if (!tileData) {
+                            image.src = emptyTile;
+                            return;
+                        }
+                        var objectUrl = URL.createObjectURL(new Blob(
+                            [tileData.data],
+                            { type: mimeType }
+                        ));
+                        image.addEventListener("load", function () {
+                            URL.revokeObjectURL(objectUrl);
+                        }, { once: true });
+                        image.addEventListener("error", function () {
+                            URL.revokeObjectURL(objectUrl);
+                        }, { once: true });
+                        image.src = objectUrl;
+                    })
+                    .catch(function (error) {
+                        console.error("lm3: could not load PMTiles raster tile " + tileUrl, error);
+                        image.src = "data:image/png;base64,invalid";
+                    });
+            }
+        });
+    }
+
+    function watchPMTilesVectorLayer(layer, archive, header, boundaryGeometries) {
+        var tileGrid = createPMTilesTileGrid(header);
+        var format = new ol.format.MVT({ featureClass: ol.Feature });
+        var geoJSONFormat = new ol.format.GeoJSON();
+        var geometryReader = new window.jsts.io.GeoJSONReader();
+        var geometryWriter = new window.jsts.io.GeoJSONWriter();
+        var requestId = 0;
+        var hasReportedTileError = false;
+        var hasReportedMergeError = false;
+
+        function loadVisibleTiles() {
+            if (!layer.getVisible()) return;
+            var currentRequestId = ++requestId;
+            var view = map.getView();
+            var viewCenter = view.getCenter();
+            var viewResolution = view.getResolution();
+            var targetProjection = view.getProjection();
+            var size = map.getSize();
+            if (!viewCenter || !viewResolution || !size) return;
+
+            var mercatorCenter = ol.proj.transform(viewCenter, targetProjection, "EPSG:3857");
+            var mercatorResolutionPoint = ol.proj.transform(
+                [viewCenter[0] + viewResolution, viewCenter[1]],
+                targetProjection,
+                "EPSG:3857"
+            );
+            var mercatorResolution = Math.hypot(
+                mercatorResolutionPoint[0] - mercatorCenter[0],
+                mercatorResolutionPoint[1] - mercatorCenter[1]
+            );
+            var zoom = tileGrid.getZForResolution(mercatorResolution);
+            zoom = Math.max(header.minZoom, Math.min(header.maxZoom, zoom));
+
+            var worldExtent = ol.proj.get("EPSG:3857").getExtent();
+            var viewExtent = ol.proj.transformExtent(
+                view.calculateExtent(size),
+                targetProjection,
+                "EPSG:3857"
+            );
+            viewExtent[0] = Math.max(worldExtent[0], viewExtent[0]);
+            viewExtent[1] = Math.max(worldExtent[1], viewExtent[1]);
+            viewExtent[2] = Math.min(worldExtent[2], viewExtent[2]);
+            viewExtent[3] = Math.min(worldExtent[3], viewExtent[3]);
+            if (viewExtent[0] >= viewExtent[2] || viewExtent[1] >= viewExtent[3]) return;
+
+            var range = tileGrid.getTileRangeForExtentAndZ(viewExtent, zoom);
+            var maxTile = Math.pow(2, zoom) - 1;
+            range.minX = Math.max(0, range.minX - 1);
+            range.minY = Math.max(0, range.minY - 1);
+            range.maxX = Math.min(maxTile, range.maxX + 1);
+            range.maxY = Math.min(maxTile, range.maxY + 1);
+            var tileCount = (range.maxX - range.minX + 1) * (range.maxY - range.minY + 1);
+            if (tileCount > 256) {
+                showToast("Zoom in to load this PMTiles layer");
+                return;
+            }
+
+            var tileErrors = 0;
+            var mergeErrors = 0;
+            var requests = [];
+            for (var x = range.minX; x <= range.maxX; x++) {
+                for (var y = range.minY; y <= range.maxY; y++) {
+                    (function (tileX, tileY) {
+                        requests.push(archive.getZxy(zoom, tileX, tileY).then(function (tileData) {
+                            if (!tileData) return { polygons: [], features: [] };
+
+                            var features = format.readFeatures(tileData.data);
+                            var pixelExtent = format.readProjection(tileData.data).getExtent();
+                            if (!pixelExtent || pixelExtent[2] <= 0 || pixelExtent[3] <= 0) {
+                                throw new Error("Invalid vector tile extent");
+                            }
+                            var tileExtent = tileGrid.getTileCoordExtent([zoom, tileX, tileY]);
+                            var polygons = [];
+                            var otherFeatures = [];
+                            features.forEach(function (feature, featureIndex) {
+                                var geometry = feature.getGeometry();
+                                if (!geometry) return;
+                                var geometryType = geometry.getType();
+                                if (geometryType === "Polygon" || geometryType === "MultiPolygon") {
+                                    var stableId = feature.get("objectid");
+                                    if (stableId === undefined || stableId === null || stableId === "") {
+                                        stableId = feature.get("objectid_1");
+                                    }
+                                    if (stableId === undefined || stableId === null || stableId === "") {
+                                        stableId = feature.getId();
+                                    }
+                                    var layerName = feature.get("layer") || "";
+                                    var key = stableId === undefined || stableId === null || stableId === ""
+                                        ? "__tile__" + zoom + "/" + tileX + "/" + tileY + "/" + featureIndex
+                                        : String(layerName) + ":" + String(stableId);
+                                    var mercatorGeometry = geometry.clone();
+                                    transformPMTilesGeometry(
+                                        mercatorGeometry,
+                                        tileExtent,
+                                        pixelExtent,
+                                        "EPSG:3857"
+                                    );
+                                    polygons.push({
+                                        key: key,
+                                        feature: feature,
+                                        geometry: geometryReader.read(
+                                            geoJSONFormat.writeGeometryObject(mercatorGeometry)
+                                        )
+                                    });
+                                } else {
+                                    transformPMTilesGeometry(
+                                        geometry,
+                                        tileExtent,
+                                        pixelExtent,
+                                        targetProjection
+                                    );
+                                    otherFeatures.push(feature);
+                                }
+                            });
+                            return { polygons: polygons, features: otherFeatures };
+                        }).catch(function (error) {
+                            tileErrors++;
+                            console.error("lm3: could not load PMTiles vector tile " +
+                                zoom + "/" + tileX + "/" + tileY, error);
+                            return { polygons: [], features: [] };
+                        }));
+                    })(x, y);
+                }
+            }
+
+            Promise.all(requests).then(function (featureGroups) {
+                if (currentRequestId !== requestId || !layer.getVisible()) return;
+                var features = [];
+                var polygons = new Map();
+                featureGroups.forEach(function (group) {
+                    features = features.concat(group.features);
+                    group.polygons.forEach(function (polygon) {
+                        var existing = polygons.get(polygon.key);
+                        if (!existing) {
+                            polygons.set(polygon.key, {
+                                feature: polygon.feature,
+                                geometry: polygon.geometry,
+                                failed: false
+                            });
+                        } else if (!existing.failed) {
+                            try {
+                                existing.geometry = existing.geometry.union(polygon.geometry);
+                            } catch (error) {
+                                existing.failed = true;
+                                mergeErrors++;
+                                console.error("lm3: could not merge PMTiles polygon " + polygon.key, error);
+                            }
+                        }
+                    });
+                });
+                polygons.forEach(function (polygon, key) {
+                    if (polygon.failed) return;
+                    try {
+                        var readOptions = {
+                            dataProjection: "EPSG:3857",
+                            featureProjection: targetProjection
+                        };
+                        var geometry = geoJSONFormat.readGeometry(
+                            geometryWriter.write(polygon.geometry),
+                            readOptions
+                        );
+                        var boundaryGeometry = geoJSONFormat.readGeometry(
+                            pmtilesPolygonBoundaryToGeoJSON(polygon.geometry),
+                            readOptions
+                        );
+                        var feature = polygon.feature.clone();
+                        feature.setGeometry(geometry);
+                        feature.setId(key);
+                        boundaryGeometries.set(feature, boundaryGeometry);
+                        features.push(feature);
+                    } catch (error) {
+                        mergeErrors++;
+                        console.error("lm3: could not create merged PMTiles polygon " + key, error);
+                    }
+                });
+                var source = layer.getSource();
+                source.clear(true);
+                source.addFeatures(features);
+                if (tileErrors && !hasReportedTileError) {
+                    hasReportedTileError = true;
+                    showToast("Some PMTiles vector tiles could not be loaded; see the console for details");
+                }
+                if (mergeErrors && !hasReportedMergeError) {
+                    hasReportedMergeError = true;
+                    showToast("Some PMTiles parcels could not be merged; see the console for details");
+                }
+            });
+        }
+
+        map.on("moveend", loadVisibleTiles);
+        map.on("change:view", loadVisibleTiles);
+        layer.on("change:visible", loadVisibleTiles);
+        layer.set("pmtilesDispose", function () {
+            requestId++;
+            map.un("moveend", loadVisibleTiles);
+            map.un("change:view", loadVisibleTiles);
+            layer.un("change:visible", loadVisibleTiles);
+        });
+        loadVisibleTiles();
+    }
+
+    var parquetModulePromise = null;
+    var parquetCompressorsPromise = null;
+    async function loadParquetModule() {
+        if (!parquetModulePromise) {
+            parquetModulePromise = import("https://cdn.jsdelivr.net/npm/hyparquet@1.33.2/+esm");
+        }
+        if (!parquetCompressorsPromise) {
+            parquetCompressorsPromise = import("https://cdn.jsdelivr.net/npm/hyparquet-compressors@1.1.3/+esm");
+        }
+        var modules = await Promise.all([parquetModulePromise, parquetCompressorsPromise]);
+        return { parquet: modules[0], compressors: modules[1].compressors };
+    }
+
+    function readGeoMetadata(metadata) {
+        var entries = metadata && (metadata.key_value_metadata || metadata.keyValueMetadata) || [];
+        for (var i = 0; i < entries.length; i++) {
+            if (entries[i].key !== "geo" || !entries[i].value) continue;
+            try { return JSON.parse(entries[i].value); } catch (e) { return null; }
+        }
+        return null;
+    }
+
+    function projectionFromGeoMetadata(geoMetadata) {
+        if (!geoMetadata || !geoMetadata.columns) return "EPSG:4326";
+        var primary = geoMetadata.primary_column;
+        var column = geoMetadata.columns[primary];
+        if (!column || column.crs === null || typeof column.crs === "undefined") return "EPSG:4326";
+        var crs = column.crs;
+        var candidates = [];
+        if (crs.id) {
+            candidates.push(crs.id.authority, crs.id.code);
+            if (crs.id.authority && crs.id.code) {
+                var authority = String(crs.id.authority).toUpperCase();
+                if (authority === "EPSG" && /^\d+$/.test(String(crs.id.code))) {
+                    return "EPSG:" + crs.id.code;
+                }
+                if (authority === "OGC" && String(crs.id.code).toUpperCase() === "CRS84") {
+                    return "EPSG:4326";
+                }
+            }
+        }
+        candidates.push(crs.name, crs.type);
+        for (var i = 0; i < candidates.length; i++) {
+            if (/CRS84/i.test(String(candidates[i] || ""))) return "EPSG:4326";
+            var match = String(candidates[i] || "").match(/(?:EPSG\s*:\s*|EPSG::)(\d+)/i);
+            if (match) return "EPSG:" + match[1];
+        }
+        return DATA_PROJ;
+    }
+
+    function isGeoJSONGeometry(value) {
+        if (!value || typeof value !== "object") return false;
+        if (value.type === "Feature") return !!value.geometry;
+        return ["Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon", "GeometryCollection"]
+            .indexOf(value.type) !== -1;
+    }
+
+    async function loadParquet(source, layerName, isLocal, fileUrl, deferRefresh) {
+        var libs = await loadParquetModule();
+        var parquetFile;
+        if (typeof source === "string") {
+            parquetFile = await libs.parquet.asyncBufferFromUrl({ url: source });
+        } else {
+            parquetFile = await source.arrayBuffer();
+        }
+        var metadata = await libs.parquet.parquetMetadataAsync(parquetFile);
+        var geoMetadata = readGeoMetadata(metadata);
+        var sourceProjection = projectionFromGeoMetadata(geoMetadata);
+        var rows = await libs.parquet.parquetReadObjects({
+            file: parquetFile,
+            compressors: libs.compressors
+        });
+        var geometryColumn = geoMetadata && geoMetadata.primary_column;
+        if (!geometryColumn && rows.length) {
+            geometryColumn = Object.keys(rows[0]).find(function (key) {
+                return isGeoJSONGeometry(rows[0][key]);
+            });
+        }
+        var features = [];
+        if (geometryColumn) {
+            await ensureProjection(sourceProjection);
+            var format = new ol.format.GeoJSON();
+            rows.forEach(function (row) {
+                var geometryValue = row[geometryColumn];
+                var geometryObject = geometryValue && geometryValue.type === "Feature"
+                    ? geometryValue.geometry
+                    : geometryValue;
+                if (!isGeoJSONGeometry(geometryObject)) return;
+                var feature = new ol.Feature({
+                    geometry: format.readGeometry(geometryObject, {
+                        dataProjection: sourceProjection,
+                        featureProjection: MAP_PROJ
+                    })
+                });
+                var properties = {};
+                Object.keys(row).forEach(function (key) {
+                    if (key !== geometryColumn) properties[key] = row[key];
+                });
+                feature.setProperties(properties);
+                features.push(feature);
+            });
+        }
+
+        if (features.length) {
+            return makeVectorLayer(features, layerName, isLocal, sourceProjection, fileUrl, deferRefresh);
+        }
+
+        var tableLayer = new ol.layer.Vector({
+            source: new ol.source.Vector(),
+            visible: false
+        });
+        tableLayer.set("tableRows", rows);
+        tableLayer.set("tableColumns", Object.keys(rows[0] || {}));
+        return registerLoadedLayer(tableLayer, layerName, isLocal, fileUrl, deferRefresh);
+    }
+
+    var archiveModulePromise = null;
+    var archiveWorkerUrl = null;
+    var archiveWasmUrl = null;
+    async function loadArchiveModule() {
+        if (!archiveModulePromise) {
+            archiveModulePromise = (async function () {
+                var baseUrl = "https://cdn.jsdelivr.net/npm/libarchive.js@2.0.2/dist/";
+                var module = await import(baseUrl + "libarchive.js");
+                var responses = await Promise.all([
+                    fetch(baseUrl + "worker-bundle.js"),
+                    fetch(baseUrl + "libarchive.wasm")
+                ]);
+                if (!responses[0].ok) throw new Error("Could not load archive worker: HTTP " + responses[0].status);
+                if (!responses[1].ok) throw new Error("Could not load archive WASM: HTTP " + responses[1].status);
+
+                var workerSource = await responses[0].text();
+                var wasmUrlExpression = 'new URL("libarchive.wasm",import.meta.url).href';
+                if (workerSource.indexOf(wasmUrlExpression) === -1) {
+                    throw new Error("Could not locate the archive worker WASM URL.");
+                }
+
+                archiveWasmUrl = URL.createObjectURL(new Blob(
+                    [await responses[1].arrayBuffer()],
+                    { type: "application/wasm" }
+                ));
+                workerSource = workerSource.replace(wasmUrlExpression, JSON.stringify(archiveWasmUrl));
+                archiveWorkerUrl = URL.createObjectURL(new Blob(
+                    [workerSource],
+                    { type: "text/javascript" }
+                ));
+                module.Archive.init({ workerUrl: archiveWorkerUrl });
+                return module.Archive;
+            })();
+        }
+        try {
+            return await archiveModulePromise;
+        } catch (error) {
+            archiveModulePromise = null;
+            if (archiveWorkerUrl) URL.revokeObjectURL(archiveWorkerUrl);
+            if (archiveWasmUrl) URL.revokeObjectURL(archiveWasmUrl);
+            archiveWorkerUrl = null;
+            archiveWasmUrl = null;
+            throw error;
+        }
+    }
+
+    function parseGeoJSONLines(text, format, sourceProjection) {
+        var features = [];
+        var lines = text.split(/\r?\n/);
+        lines.forEach(function (line, index) {
+            if (!line.trim()) return;
+            var record;
+            try {
+                record = JSON.parse(line);
+            } catch (error) {
+                throw new Error("Invalid GeoJSONL at line " + (index + 1) + ": " + error.message);
+            }
+            var records = record && record.type === "FeatureCollection" ? record.features : [record];
+            records.forEach(function (item) {
+                if (item && item.type === "Feature") {
+                    features.push(format.readFeature(item, {
+                        dataProjection: sourceProjection,
+                        featureProjection: MAP_PROJ
+                    }));
+                } else if (isGeoJSONGeometry(item)) {
+                    features.push(new ol.Feature({
+                        geometry: format.readGeometry(item, {
+                            dataProjection: sourceProjection,
+                            featureProjection: MAP_PROJ
+                        })
+                    }));
+                }
+            });
+        });
+        return features;
+    }
+
+    async function loadGeoJSONL7z(source, layerName, isLocal, fileUrl, deferRefresh) {
+        var file = source;
+        if (typeof source === "string") {
+            var response = await fetch(source);
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            file = new File([await response.blob()], fileUrl.split("/").pop());
+        }
+        var Archive = await loadArchiveModule();
+        var archive = await Archive.open(file);
+        try {
+            var entries = await archive.getFilesArray();
+            var targetFiles = entries.filter(function (entry) {
+                return entry.file && /\.geojsonl$/i.test(entry.file.name);
+            });
+            if (!targetFiles.length) throw new Error("The 7z archive contains no .geojsonl files.");
+            var count = 0;
+            var format = new ol.format.GeoJSON();
+            for (var i = 0; i < targetFiles.length; i++) {
+                var extracted = await targetFiles[i].file.extract();
+                var features = parseGeoJSONLines(await extracted.text(), format, DATA_PROJ);
+                var entryName = extracted.name.replace(/\.geojsonl$/i, "");
+                var finalName = targetFiles.length === 1 ? layerName : layerName + " - " + entryName;
+                if (vectorLayers.some(function (layer) { return lName(layer) === finalName; })) continue;
+                makeVectorLayer(features, finalName, isLocal, DATA_PROJ, fileUrl, true);
+                count++;
+            }
+            if (!deferRefresh && count) {
+                rebuildMap();
+                render();
+            }
+            return count;
+        } finally {
+            await archive.close();
+        }
+    }
+
+    async function loadSupportedLayer(source, layerName, isLocal, fileName, deferRefresh) {
+        fileName = fileName || (typeof source === "string" ? source.split(/[?#]/)[0].split("/").pop() : source.name);
+        var extension = String(fileName || "").toLowerCase();
+        var fileUrl = typeof source === "string" ? source : "";
+        if (extension.endsWith(".geojson")) {
+            if (!isLocal) return await loadGeoJSON(source, layerName) ? 1 : 0;
+            var geojson = JSON.parse(await source.text());
+            var geojsonFeatures = new ol.format.GeoJSON({
+                dataProjection: DATA_PROJ,
+                featureProjection: MAP_PROJ
+            }).readFeatures(geojson);
+            makeVectorLayer(geojsonFeatures, layerName, true, DATA_PROJ, "", deferRefresh);
+            return 1;
+        }
+        if (extension.endsWith(".pmtiles")) {
+            if (vectorLayers.some(function (layer) { return lName(layer) === layerName; })) return 0;
+            await loadPMTiles(source, layerName, isLocal, fileUrl, deferRefresh);
+            return 1;
+        }
+        if (extension.endsWith(".parquet")) {
+            if (vectorLayers.some(function (layer) { return lName(layer) === layerName; })) return 0;
+            await loadParquet(source, layerName, isLocal, fileUrl, deferRefresh);
+            return 1;
+        }
+        if (extension.endsWith(".geojsonl.7z")) {
+            return await loadGeoJSONL7z(source, layerName, isLocal, fileUrl, deferRefresh);
+        }
+        throw new Error("Unsupported layer file: " + fileName);
+    }
+
+    async function getLocalLayerFiles() {
         try {
             var response = await fetch("layers/");
             if (!response.ok) throw new Error();
             var html = await response.text();
             var doc = new DOMParser().parseFromString(html, "text/html");
-            return [...new Set(Array.from(doc.querySelectorAll("a"))
-                .map(function (a) { return a.getAttribute("href"); })
-                .filter(function (h) { return h && h.toLowerCase().endsWith(".geojson"); }))];
+            var files = [];
+            Array.from(doc.querySelectorAll("a")).forEach(function (anchor) {
+                var href = anchor.getAttribute("href");
+                if (!href) return;
+                var url = new URL(href, new URL("layers/", window.location.href));
+                var name = decodeURIComponent(url.pathname.split("/").pop());
+                if (isSupportedLayerFile(name)) files.push({ name: name, url: url.href });
+            });
+            return files;
         } catch (e) { return []; }
     }
-    async function getGitHubGeoJSONFiles() {
+    async function getGitHubLayerFiles() {
         try {
             var url = "https://api.github.com/repos/" + GITHUB_OWNER + "/" +
                 GITHUB_REPO + "/contents/" + GITHUB_LAYER_FOLDER + "?ref=" + GITHUB_BRANCH;
@@ -1169,23 +2407,28 @@ let vectorLayers = [];
             if (!response.ok) throw new Error();
             var files = await response.json();
             return files
-                .filter(function (f) { return f.type === "file" && f.name.toLowerCase().endsWith(".geojson"); })
+                .filter(function (f) { return f.type === "file" && isSupportedLayerFile(f.name); })
                 .map(function (f) { return { name: f.name, url: f.download_url }; });
         } catch (e) { return []; }
     }
 
     async function initLayers() {
         var host = window.location.hostname;
-        if (host.endsWith("github.io")) {
-            var ghFiles = await getGitHubGeoJSONFiles();
-            for (var f of ghFiles) {
-                await loadGeoJSON(f.url, f.name.replace(/\.geojson$/i, ""));
-            }
-        } else {
-            var localFiles = await getLocalGeoJSONFiles();
-            for (var lf of localFiles) {
-                var fn = lf.split("/").pop();
-                await loadGeoJSON("layers/" + fn, fn.replace(/\.geojson$/i, ""));
+        var serverFiles = host.endsWith("github.io")
+            ? await getGitHubLayerFiles()
+            : await getLocalLayerFiles();
+        for (var file of serverFiles) {
+            try {
+                await loadSupportedLayer(
+                    file.url,
+                    layerNameFromFile(file.name),
+                    false,
+                    file.name,
+                    false
+                );
+            } catch (error) {
+                console.error("lm3: could not load server layer " + file.name, error);
+                showToast("❌ Could not load " + file.name + ": " + error.message);
             }
         }
 
@@ -1204,18 +2447,14 @@ let vectorLayers = [];
         applySavedState();
         render();
 
-        if (vectorLayers.length > 0) {
-            var firstSrc = vectorLayers[0].getSource();
-            if (firstSrc) {
-                var ext = firstSrc.getExtent();
-                if (ext && ext[0] !== Infinity) {
-                    map.getView().fit(ext, {
-                        padding: [50, 50, 50, 50],
-                        duration: 800,
-                        maxZoom: 18
-                    });
-                }
-            }
+        var firstSpatialLayer = vectorLayers.find(function (layer) {
+            if (Array.isArray(layer.get("tableRows"))) return false;
+            if (layer.get("pmtilesBounds")) return true;
+            var source = layer.getSource();
+            return source && typeof source.getExtent === "function" && source.getExtent()[0] !== Infinity;
+        });
+        if (firstSpatialLayer) {
+            zoomTo(firstSpatialLayer);
         }
     }
 
@@ -1237,6 +2476,23 @@ let vectorLayers = [];
     window.rebuildMapOrder = rebuildMap;
     window.rebuildLayerManager = render;
     window.loadGeoJSON = loadGeoJSON;
+    window.loadGISImportLayer = async function (file) {
+        if (!(file instanceof File)) throw new Error("The importer needs a local file.");
+        var fileName = file.name;
+        var extension = fileName.toLowerCase();
+        if (!extension.endsWith(".pmtiles") && !extension.endsWith(".parquet")) {
+            throw new Error("Only PMTiles and Parquet files can use this importer.");
+        }
+        var layerName = layerNameFromFile(fileName);
+        var existingLayers = new Set(vectorLayers);
+        await loadSupportedLayer(file, layerName, true, "", false);
+        var layer = vectorLayers.find(function (item) { return !existingLayers.has(item); });
+        if (!layer) return null;
+        layer.set("file", fileName);
+        layer.set("imported", true);
+        layer.set("importType", extension.endsWith(".pmtiles") ? "PMTiles" : "Parquet");
+        return layer;
+    };
     window.lm3Refresh = render;
     window.lm3AutoSave = autoSave;
     window.lm3ResetState = function () {
