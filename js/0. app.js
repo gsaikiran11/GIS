@@ -1257,6 +1257,8 @@ let vectorLayers = [];
             if (layer.get("isLocal") === true || layer.get("imported") === true) {
                 var disposePMTiles = layer.get("pmtilesDispose");
                 if (disposePMTiles) disposePMTiles();
+                var disposeParquet = layer.get("parquetDispose");
+                if (disposeParquet) disposeParquet();
                 var importObjectURL = layer.get("importObjectURL");
                 if (importObjectURL) URL.revokeObjectURL(importObjectURL);
                 try { map.removeLayer(layer); } catch (e) {}
@@ -1298,6 +1300,7 @@ let vectorLayers = [];
     }
     function fCount(l) {
         if (Array.isArray(l.get("tableRows"))) return l.get("tableRows").length;
+        if (l.get("parquetViewport") === true) return l.get("parquetRowCount") || 0;
         try { return l.getSource().getFeatures().length; }
         catch (e) { return 0; }
     }
@@ -1328,6 +1331,8 @@ let vectorLayers = [];
         vectorLayers.splice(idx, 1);
         var disposePMTiles = layer.get("pmtilesDispose");
         if (disposePMTiles) disposePMTiles();
+        var disposeParquet = layer.get("parquetDispose");
+        if (disposeParquet) disposeParquet();
         var importObjectURL = layer.get("importObjectURL");
         if (importObjectURL) URL.revokeObjectURL(importObjectURL);
         try { map.removeLayer(layer); } catch (e) {}
@@ -1427,6 +1432,8 @@ let vectorLayers = [];
         var isLocal = isLocalLayer(layer);
         var metaText = layer.get("pmtilesType")
             ? "PMTiles · " + layer.get("pmtilesType") + " tiles"
+            : layer.get("parquetViewport") === true
+                ? fc.toLocaleString() + " features · viewport loaded"
             : Array.isArray(layer.get("tableRows"))
                 ? fc + " records · table"
                 : fc + " feature" + (fc !== 1 ? "s" : "");
@@ -1567,9 +1574,16 @@ let vectorLayers = [];
         var rasterImageExtent = layer.get("rasterImageExtent");
         var dataProjection = layer.get("dataProjection") || "EPSG:4326";
         var importExtent = layer.get("importExtent");
+        var parquetBounds = layer.get("parquetBounds");
         var pmtilesBounds = layer.get("pmtilesBounds");
         var ext = rasterImageExtent
             ? ol.proj.transformExtent(rasterImageExtent, dataProjection, MAP_PROJ)
+            : parquetBounds
+                ? ol.proj.transformExtent(
+                    parquetBounds,
+                    layer.get("parquetBoundsProjection") || dataProjection,
+                    MAP_PROJ
+                )
             : importExtent || (pmtilesBounds
             ? ol.proj.transformExtent(pmtilesBounds, "EPSG:4326", MAP_PROJ)
             : (typeof src.getExtent === "function" ? src.getExtent() : null));
@@ -1579,7 +1593,7 @@ let vectorLayers = [];
         }
         map.getView().fit(ext, {
             padding: [60, 60, 60, 60],
-            duration: 600,
+            duration: layer.get("parquetViewport") === true ? 0 : 600,
             maxZoom: 19
         });
     }
@@ -2132,8 +2146,23 @@ let vectorLayers = [];
         if (!parquetCompressorsPromise) {
             parquetCompressorsPromise = import("https://cdn.jsdelivr.net/npm/hyparquet-compressors@1.1.3/+esm");
         }
-        var modules = await Promise.all([parquetModulePromise, parquetCompressorsPromise]);
-        return { parquet: modules[0], compressors: modules[1].compressors };
+        try {
+            var modules = await Promise.all([parquetModulePromise, parquetCompressorsPromise]);
+            return { parquet: modules[0], compressors: modules[1].compressors };
+        } catch (error) {
+            parquetModulePromise = null;
+            parquetCompressorsPromise = null;
+            throw error;
+        }
+    }
+
+    function asyncBufferFromLocalFile(file) {
+        return {
+            byteLength: file.size,
+            slice: function (start, end) {
+                return file.slice(start, end).arrayBuffer();
+            }
+        };
     }
 
     function readGeoMetadata(metadata) {
@@ -2173,6 +2202,441 @@ let vectorLayers = [];
         return DATA_PROJ;
     }
 
+    function getGeoParquetBBoxPaths(geometryMetadata) {
+        var bbox = geometryMetadata && geometryMetadata.covering &&
+            geometryMetadata.covering.bbox;
+        if (!bbox) return null;
+
+        var paths = {};
+        ["xmin", "ymin", "xmax", "ymax"].forEach(function (key) {
+            if (Array.isArray(bbox[key]) && bbox[key].length) paths[key] = bbox[key];
+        });
+        if (Object.keys(paths).length !== 4) return null;
+
+        var columns = paths.xmin[0];
+        if (["ymin", "xmax", "ymax"].some(function (key) {
+            return paths[key][0] !== columns;
+        })) return null;
+
+        paths.column = columns;
+        return paths;
+    }
+
+    function getParquetNestedValue(value, path) {
+        for (var i = 0; i < path.length; i++) {
+            if (value === null || typeof value === "undefined") return undefined;
+            value = value[path[i]];
+        }
+        return value;
+    }
+
+    function getParquetColumnStats(rowGroup, path) {
+        var pathName = path.join(".");
+        var column = (rowGroup.columns || []).find(function (entry) {
+            var columnPath = entry.meta_data && entry.meta_data.path_in_schema;
+            return Array.isArray(columnPath) && columnPath.join(".") === pathName;
+        });
+        var stats = column && column.meta_data && column.meta_data.statistics;
+        if (!stats) return null;
+
+        var min = Number(stats.min_value !== undefined ? stats.min_value : stats.min);
+        var max = Number(stats.max_value !== undefined ? stats.max_value : stats.max);
+        return Number.isFinite(min) && Number.isFinite(max)
+            ? { min: min, max: max }
+            : null;
+    }
+
+    function parquetRowGroupIntersects(rowGroup, paths, extent) {
+        var minX = getParquetColumnStats(rowGroup, paths.xmin);
+        var minY = getParquetColumnStats(rowGroup, paths.ymin);
+        var maxX = getParquetColumnStats(rowGroup, paths.xmax);
+        var maxY = getParquetColumnStats(rowGroup, paths.ymax);
+        if (!minX || !minY || !maxX || !maxY) return true;
+
+        return maxX.max >= extent[0] && minX.min <= extent[2] &&
+            maxY.max >= extent[1] && minY.min <= extent[3];
+    }
+
+    function parquetBoundsIntersect(bounds, extent) {
+        return bounds[0] <= extent[2] && bounds[2] >= extent[0] &&
+            bounds[1] <= extent[3] && bounds[3] >= extent[1];
+    }
+
+    function mergeParquetRowRanges(rowIndices, maxGap) {
+        if (!rowIndices.length) return [];
+        var ranges = [];
+        var start = rowIndices[0];
+        var previous = start;
+        for (var i = 1; i < rowIndices.length; i++) {
+            var current = rowIndices[i];
+            if (current - previous > maxGap + 1) {
+                ranges.push([start, previous + 1]);
+                start = current;
+            }
+            previous = current;
+        }
+        ranges.push([start, previous + 1]);
+        return ranges;
+    }
+
+    var MAX_EAGER_PARQUET_ROWS = 100000;
+    var MAX_PARQUET_VIEWPORT_FEATURES = 25000;
+    var MAX_CACHED_PARQUET_FEATURES = 2500;
+
+    async function readParquetViewportFeatures(
+        libs, file, metadata, columnNames, geometryColumn, bboxPaths,
+        bboxProjection, layer, mapExtent, bboxCache, featureCache,
+        featureAttributesLoaded, featureAttributesLoading
+    ) {
+        var targetProjection = map.getView().getProjection();
+        var mapProjection = targetProjection.getCode();
+        var layerProjection = layer.get("dataProjection") || bboxProjection;
+        var featureCacheKeyPrefix = mapProjection + "|" + layerProjection + "|";
+        var dataExtent = ol.proj.transformExtent(mapExtent, mapProjection, bboxProjection);
+        var geometryMetadata = layer.get("parquetGeometryMetadata");
+        var totalBounds = geometryMetadata && geometryMetadata.bbox;
+        if (Array.isArray(totalBounds) && totalBounds.length === 4 &&
+            !parquetBoundsIntersect(totalBounds, dataExtent)) {
+            return { features: [], tooMany: false };
+        }
+
+        var candidateRows = [];
+        var rowStart = 0;
+        for (var i = 0; i < metadata.row_groups.length; i++) {
+            var rowGroup = metadata.row_groups[i];
+            var rowEnd = rowStart + Number(rowGroup.num_rows);
+            if (parquetRowGroupIntersects(rowGroup, bboxPaths, dataExtent)) {
+                var bboxValues = bboxCache.get(i);
+                if (bboxValues) {
+                    bboxCache.delete(i);
+                    bboxCache.set(i, bboxValues);
+                } else {
+                    var bboxRows = await libs.parquet.parquetReadObjects({
+                        file: file,
+                        metadata: metadata,
+                        compressors: libs.compressors,
+                        columns: [bboxPaths.column],
+                        rowStart: rowStart,
+                        rowEnd: rowEnd
+                    });
+                    bboxValues = new Float64Array(bboxRows.length * 4);
+                    for (var bboxIndex = 0; bboxIndex < bboxRows.length; bboxIndex++) {
+                        var bboxRow = bboxRows[bboxIndex];
+                        var bboxOffset = bboxIndex * 4;
+                        bboxValues[bboxOffset] = Number(
+                            getParquetNestedValue(bboxRow, bboxPaths.xmin)
+                        );
+                        bboxValues[bboxOffset + 1] = Number(
+                            getParquetNestedValue(bboxRow, bboxPaths.ymin)
+                        );
+                        bboxValues[bboxOffset + 2] = Number(
+                            getParquetNestedValue(bboxRow, bboxPaths.xmax)
+                        );
+                        bboxValues[bboxOffset + 3] = Number(
+                            getParquetNestedValue(bboxRow, bboxPaths.ymax)
+                        );
+                    }
+                    while (bboxCache.size >= 8) {
+                        bboxCache.delete(bboxCache.keys().next().value);
+                    }
+                    bboxCache.set(i, bboxValues);
+                }
+
+                for (var j = 0; j < bboxValues.length / 4; j++) {
+                    var offset = j * 4;
+                    var rowBounds = [
+                        bboxValues[offset],
+                        bboxValues[offset + 1],
+                        bboxValues[offset + 2],
+                        bboxValues[offset + 3]
+                    ];
+                    if (rowBounds.every(Number.isFinite) &&
+                        parquetBoundsIntersect(rowBounds, dataExtent)) {
+                        candidateRows.push(rowStart + j);
+                        if (candidateRows.length > MAX_PARQUET_VIEWPORT_FEATURES) {
+                            return { features: [], tooMany: true };
+                        }
+                    }
+                }
+            }
+            rowStart = rowEnd;
+        }
+
+        if (!candidateRows.length) return { features: [], tooMany: false };
+
+        var featuresByRow = new Map();
+        var rowsToRead = [];
+        candidateRows.forEach(function (rowIndex) {
+            var cacheKey = featureCacheKeyPrefix + rowIndex;
+            var cachedFeature = featureCache.get(cacheKey);
+            if (cachedFeature) {
+                featureCache.delete(cacheKey);
+                featureCache.set(cacheKey, cachedFeature);
+                featuresByRow.set(rowIndex, cachedFeature);
+            } else {
+                rowsToRead.push(rowIndex);
+            }
+        });
+
+        if (rowsToRead.length) {
+            var candidateSet = new Set(rowsToRead);
+            var rowRanges = mergeParquetRowRanges(rowsToRead, 512);
+            await ensureProjection(layerProjection);
+            var format = new ol.format.GeoJSON();
+            for (var rangeIndex = 0; rangeIndex < rowRanges.length; rangeIndex++) {
+                var range = rowRanges[rangeIndex];
+                var geometryRows = await libs.parquet.parquetReadObjects({
+                    file: file,
+                    metadata: metadata,
+                    compressors: libs.compressors,
+                    columns: [geometryColumn],
+                    rowStart: range[0],
+                    rowEnd: range[1]
+                });
+                for (var rowIndex = 0; rowIndex < geometryRows.length; rowIndex++) {
+                    var absoluteRow = range[0] + rowIndex;
+                    if (!candidateSet.has(absoluteRow)) continue;
+                    var geometryValue = geometryRows[rowIndex][geometryColumn];
+                    var geometryObject = geometryValue && geometryValue.type === "Feature"
+                        ? geometryValue.geometry
+                        : geometryValue;
+                    if (!isGeoJSONGeometry(geometryObject)) continue;
+
+                    var feature = new ol.Feature({
+                        geometry: format.readGeometry(geometryObject, {
+                            dataProjection: layerProjection,
+                            featureProjection: targetProjection
+                        })
+                    });
+                    feature.setId(absoluteRow);
+                    featuresByRow.set(absoluteRow, feature);
+                    var featureCacheKey = featureCacheKeyPrefix + absoluteRow;
+                    featureCache.delete(featureCacheKey);
+                    featureCache.set(featureCacheKey, feature);
+                    while (featureCache.size > MAX_CACHED_PARQUET_FEATURES) {
+                        featureCache.delete(featureCache.keys().next().value);
+                    }
+                }
+            }
+        }
+
+        var propertyColumns = columnNames.filter(function (name) {
+            return name !== geometryColumn;
+        });
+        var propertyRows = [];
+        candidateRows.forEach(function (rowIndex) {
+            var feature = featuresByRow.get(rowIndex);
+            if (propertyColumns.length && feature && !featureAttributesLoaded.has(feature) &&
+                !featureAttributesLoading.has(feature)) {
+                propertyRows.push(rowIndex);
+            }
+        });
+        var loadProperties = propertyRows.length && propertyColumns.length
+            ? async function () {
+                var rowsToLoad = [];
+                propertyRows.forEach(function (rowIndex) {
+                    var feature = featuresByRow.get(rowIndex);
+                    if (feature && !featureAttributesLoaded.has(feature) &&
+                        !featureAttributesLoading.has(feature)) {
+                        featureAttributesLoading.add(feature);
+                        rowsToLoad.push(rowIndex);
+                    }
+                });
+                if (!rowsToLoad.length) return;
+
+                var rowRanges = mergeParquetRowRanges(rowsToLoad, 512);
+                var rowSet = new Set(rowsToLoad);
+                try {
+                    for (var propertyRangeIndex = 0;
+                        propertyRangeIndex < rowRanges.length;
+                        propertyRangeIndex++) {
+                        var propertyRange = rowRanges[propertyRangeIndex];
+                        var propertyRowsData = await libs.parquet.parquetReadObjects({
+                            file: file,
+                            metadata: metadata,
+                            compressors: libs.compressors,
+                            columns: propertyColumns,
+                            rowStart: propertyRange[0],
+                            rowEnd: propertyRange[1]
+                        });
+                        for (var propertyRowIndex = 0;
+                            propertyRowIndex < propertyRowsData.length;
+                            propertyRowIndex++) {
+                            var absolutePropertyRow = propertyRange[0] + propertyRowIndex;
+                            if (!rowSet.has(absolutePropertyRow)) continue;
+                            var feature = featuresByRow.get(absolutePropertyRow);
+                            if (!feature) continue;
+                            feature.setProperties(propertyRowsData[propertyRowIndex]);
+                            featureAttributesLoaded.add(feature);
+                        }
+                    }
+                } finally {
+                    rowsToLoad.forEach(function (rowIndex) {
+                        var feature = featuresByRow.get(rowIndex);
+                        if (feature) featureAttributesLoading.delete(feature);
+                    });
+                }
+            }
+            : null;
+
+        return {
+            features: candidateRows.map(function (rowIndex) {
+                return featuresByRow.get(rowIndex);
+            }).filter(Boolean),
+            loadProperties: loadProperties,
+            tooMany: false
+        };
+    }
+
+    function createParquetViewportLayer(
+        libs, file, metadata, geometryColumn, geometryMetadata, bboxPaths,
+        sourceProjection, layerName, isLocal, fileUrl, deferRefresh
+    ) {
+        var source = new ol.source.Vector();
+        var layer = new ol.layer.Vector({ source: source, visible: isLocal });
+        var columnNames = libs.parquet.parquetSchema(metadata).children.map(function (column) {
+            return column.element.name;
+        });
+        var rowCount = Number(metadata.num_rows);
+        var processing = false;
+        var queued = false;
+        var disposed = false;
+        var requestVersion = 0;
+        var scheduleTimer = null;
+        var initialTimer = null;
+        var wasLimited = false;
+        var bboxCache = new Map();
+        var featureCache = new Map();
+        var featureAttributesLoaded = new WeakSet();
+        var featureAttributesLoading = new WeakSet();
+
+        layer.set("dataProjection", sourceProjection);
+        layer.set("parquetViewport", true);
+        layer.set("parquetRowCount", rowCount);
+        layer.set("parquetGeometryMetadata", geometryMetadata);
+        if (Array.isArray(geometryMetadata.bbox) && geometryMetadata.bbox.length === 4) {
+            layer.set("parquetBounds", geometryMetadata.bbox);
+            layer.set("parquetBoundsProjection", sourceProjection);
+        }
+        registerLoadedLayer(layer, layerName, isLocal, fileUrl, deferRefresh);
+
+        async function processQueue() {
+            if (processing || disposed) return;
+            processing = true;
+            while (queued && !disposed) {
+                queued = false;
+                var version = requestVersion;
+                var extent = map.getView().calculateExtent(map.getSize());
+                try {
+                    var result = await readParquetViewportFeatures(
+                        libs, file, metadata, columnNames, geometryColumn, bboxPaths,
+                        sourceProjection, layer, extent, bboxCache, featureCache,
+                        featureAttributesLoaded, featureAttributesLoading
+                    );
+                    if (version !== requestVersion || disposed) continue;
+
+                    source.clear(true);
+                    if (result.tooMany) {
+                        layer.set("parquetLoadedCount", 0);
+                        layer.set("parquetViewportLimited", true);
+                        if (!wasLimited) {
+                            showToast("This view contains more than " +
+                                MAX_PARQUET_VIEWPORT_FEATURES.toLocaleString() +
+                                " Parquet features. Zoom in to load a smaller area.");
+                        }
+                        wasLimited = true;
+                        continue;
+                    }
+
+                    if (result.features.length) source.addFeatures(result.features);
+                    if (result.loadProperties) {
+                        setTimeout(function () {
+                            result.loadProperties().catch(function (error) {
+                                if (!disposed) {
+                                    console.error("Could not load Parquet feature attributes.", error);
+                                    showToast("Could not load Parquet attributes: " + error.message);
+                                }
+                            });
+                        }, 0);
+                    }
+                    layer.set("parquetLoadedCount", result.features.length);
+                    layer.set("parquetViewportLimited", false);
+                    layer.set("parquetLoadError", null);
+                    wasLimited = false;
+                } catch (error) {
+                    if (version === requestVersion && !disposed) {
+                        source.clear(true);
+                        layer.set("parquetLoadedCount", 0);
+                        layer.set("parquetLoadError", error.message);
+                        console.error("Could not load Parquet features for the visible map area.", error);
+                        showToast("Could not load Parquet features: " + error.message);
+                    }
+                }
+            }
+            processing = false;
+        }
+
+        function scheduleLoad() {
+            if (disposed) return;
+            if (!layer.getVisible()) {
+                requestVersion++;
+                queued = false;
+                source.clear(true);
+                layer.set("parquetLoadedCount", 0);
+                return;
+            }
+            requestVersion++;
+            queued = true;
+            if (scheduleTimer) clearTimeout(scheduleTimer);
+            scheduleTimer = setTimeout(processQueue, 120);
+        }
+
+        function onVisibilityChange() {
+            if (layer.getVisible()) scheduleLoad();
+            else {
+                requestVersion++;
+                queued = false;
+                source.clear(true);
+                layer.set("parquetLoadedCount", 0);
+            }
+        }
+
+        function onMapViewChange() {
+            featureCache.clear();
+            scheduleLoad();
+        }
+
+        function onLayerProjectionChange() {
+            featureCache.clear();
+            scheduleLoad();
+        }
+
+        map.on("moveend", scheduleLoad);
+        map.on("change:view", onMapViewChange);
+        layer.on("change:visible", onVisibilityChange);
+        layer.on("change:dataProjection", onLayerProjectionChange);
+        layer.set("parquetRefresh", scheduleLoad);
+        layer.set("parquetDispose", function () {
+            disposed = true;
+            requestVersion++;
+            queued = false;
+            if (scheduleTimer) clearTimeout(scheduleTimer);
+            if (initialTimer) clearTimeout(initialTimer);
+            map.un("moveend", scheduleLoad);
+            map.un("change:view", onMapViewChange);
+            layer.un("change:visible", onVisibilityChange);
+            layer.un("change:dataProjection", onLayerProjectionChange);
+            bboxCache.clear();
+            featureCache.clear();
+            source.clear(true);
+        });
+
+        if (!deferRefresh) {
+            initialTimer = setTimeout(scheduleLoad, 250);
+        }
+        return layer;
+    }
+
     function isGeoJSONGeometry(value) {
         if (!value || typeof value !== "object") return false;
         if (value.type === "Feature") return !!value.geometry;
@@ -2186,16 +2650,41 @@ let vectorLayers = [];
         if (typeof source === "string") {
             parquetFile = await libs.parquet.asyncBufferFromUrl({ url: source });
         } else {
-            parquetFile = await source.arrayBuffer();
+            parquetFile = asyncBufferFromLocalFile(source);
         }
         var metadata = await libs.parquet.parquetMetadataAsync(parquetFile);
         var geoMetadata = readGeoMetadata(metadata);
         var sourceProjection = projectionFromGeoMetadata(geoMetadata);
+        var rowCount = Number(metadata.num_rows);
+        var geometryColumn = geoMetadata && geoMetadata.primary_column;
+        var geometryMetadata = geoMetadata && geoMetadata.columns &&
+            geoMetadata.columns[geometryColumn];
+        var bboxPaths = getGeoParquetBBoxPaths(geometryMetadata);
+
+        if (geometryColumn && rowCount > MAX_EAGER_PARQUET_ROWS) {
+            if (!bboxPaths) {
+                throw new Error(
+                    "This large GeoParquet has no bbox covering metadata, so its visible features " +
+                    "cannot be loaded safely. Add GeoParquet bbox covering metadata or use a smaller file."
+                );
+            }
+            await ensureProjection(sourceProjection);
+            return createParquetViewportLayer(
+                libs, parquetFile, metadata, geometryColumn, geometryMetadata, bboxPaths,
+                sourceProjection, layerName, isLocal, fileUrl, deferRefresh
+            );
+        }
+        if (!geometryColumn && rowCount > MAX_EAGER_PARQUET_ROWS) {
+            throw new Error(
+                "This Parquet table has " + rowCount.toLocaleString() +
+                " rows and no spatial geometry. Split it into smaller files before importing."
+            );
+        }
+
         var rows = await libs.parquet.parquetReadObjects({
             file: parquetFile,
             compressors: libs.compressors
         });
-        var geometryColumn = geoMetadata && geoMetadata.primary_column;
         if (!geometryColumn && rows.length) {
             geometryColumn = Object.keys(rows[0]).find(function (key) {
                 return isGeoJSONGeometry(rows[0][key]);
