@@ -22,6 +22,8 @@
 //   ✔ GeoJSON (.geojson, .json)
 //   ✔ DXF (.dxf)
 //   ✔ CSV Points (.csv)
+//   ✔ PMTiles (.pmtiles)
+//   ✔ GeoParquet (.parquet)
 //
 // FEATURES
 //   ✔ Automatic file type detection
@@ -53,7 +55,7 @@
 
         maxFeatures: 0,   // 0 = unlimited
 
-        acceptedExtensions: ".kml,.kmz,.zip,.geojson,.json,.dxf,.csv",
+        acceptedExtensions: ".kml,.kmz,.zip,.geojson,.json,.dxf,.csv,.pmtiles,.parquet",
 
         acceptedMime: [
             "application/vnd.google-earth.kml+xml",
@@ -64,7 +66,9 @@
             "application/json",
             "application/dxf",
             "text/csv",
-            "text/plain"
+            "text/plain",
+            "application/vnd.apache.parquet",
+            "application/vnd.pmtiles"
         ].join(","),
 
         jszipCDN: [
@@ -341,6 +345,8 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
 .gis-imp-badge.geojson { background: #2e7d32; }\
 .gis-imp-badge.dxf     { background: #7b1fa2; }\
 .gis-imp-badge.csv     { background: #c2185b; }\
+.gis-imp-badge.pmtiles { background: #455a64; }\
+.gis-imp-badge.parquet { background: #00695c; }\
 \
 \
 /* ============ CSV CONFIG ============ */\
@@ -500,7 +506,7 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
     function cleanLayerName(fileName) {
         if (!fileName) return "Imported Layer";
         return fileName
-            .replace(/\.(kml|kmz|zip|geojson|json|dxf|csv)$/i, "")
+            .replace(/\.(kml|kmz|zip|geojson|json|dxf|csv|pmtiles|parquet)$/i, "")
             .replace(/[_-]+/g, " ")
             .trim() || "Imported Layer";
     }
@@ -542,6 +548,7 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
         layer.set("imported", true);
         layer.set("importType", importType);
         layer.set("popuplayertitle", layerName);
+        if (!layer.get("dataProjection")) layer.set("dataProjection", getMapProjection());
 
         if (typeof vectorLayers !== "undefined" && Array.isArray(vectorLayers)) {
             vectorLayers.push(layer);
@@ -566,9 +573,17 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
     function zoomToLayer(layer) {
         var m = getMap();
         if (!m || !layer) return;
-        var src = layer.getSource();
-        if (!src) return;
-        var ext = src.getExtent();
+        var src = layer.getSource && layer.getSource();
+        var rasterImageExtent = layer.get("rasterImageExtent");
+        var dataProjection = layer.get("dataProjection") || "EPSG:4326";
+        var ext = rasterImageExtent
+            ? ol.proj.transformExtent(rasterImageExtent, dataProjection, getMapProjection())
+            : layer.get("importExtent");
+        var pmtilesBounds = layer.get("pmtilesBounds");
+        if (!ext && pmtilesBounds) {
+            ext = ol.proj.transformExtent(pmtilesBounds, "EPSG:4326", getMapProjection());
+        }
+        if (!ext && src && typeof src.getExtent === "function") ext = src.getExtent();
         if (!ext || ext[0] === Infinity) return;
         m.getView().fit(ext, { padding: [80, 80, 80, 80], duration: 800, maxZoom: 19 });
     }
@@ -588,38 +603,293 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
     /* ========================================================
        8. KML IMPORT
        ======================================================== */
-    function importKMLText(kmlText, layerName, fileName, importType) {
+    function kmlElements(parent, name) {
+        var elements = parent.getElementsByTagNameNS
+            ? parent.getElementsByTagNameNS("*", name)
+            : parent.getElementsByTagName(name);
+        if (!elements.length && parent.getElementsByTagName) {
+            elements = parent.getElementsByTagName(name);
+        }
+        return Array.prototype.slice.call(elements);
+    }
+
+    function kmlElementText(parent, name) {
+        var element = kmlElements(parent, name)[0];
+        return element ? element.textContent.trim() : "";
+    }
+
+    function resolveKMLImageHref(href) {
+        if (/^(https?:|data:|blob:|file:)/i.test(href) || href.indexOf("//") === 0) {
+            return Promise.resolve({ url: href, objectUrl: null });
+        }
+        return Promise.reject(new Error(
+            "Standalone KML relative GroundOverlay images are not accessible. Package the KML and image together as KMZ or use an absolute image URL."
+        ));
+    }
+
+    function normalizeArchivePath(path) {
+        var parts = [];
+        String(path).replace(/\\/g, "/").split("/").forEach(function (part) {
+            if (!part || part === ".") return;
+            if (part === "..") {
+                if (parts.length) parts.pop();
+                return;
+            }
+            parts.push(part);
+        });
+        return parts.join("/");
+    }
+
+    function imageMimeType(fileName) {
+        var extension = String(fileName).toLowerCase().split(".").pop();
+        return {
+            png: "image/png",
+            jpg: "image/jpeg",
+            jpeg: "image/jpeg",
+            gif: "image/gif",
+            webp: "image/webp",
+            bmp: "image/bmp",
+            tif: "image/tiff",
+            tiff: "image/tiff",
+            svg: "image/svg+xml"
+        }[extension] || "application/octet-stream";
+    }
+
+    function resolveKMZImageHref(href, zip, kmlPath) {
+        if (/^(https?:|data:|blob:)/i.test(href) || href.indexOf("//") === 0) {
+            return Promise.resolve({ url: href, objectUrl: null });
+        }
+        var decodedHref;
         try {
-            var fmt = new ol.format.KML({ extractStyles: true, showPointNames: false });
-            var features = fmt.readFeatures(kmlText, {
+            decodedHref = decodeURIComponent(href.split(/[?#]/)[0]);
+        } catch (error) {
+            decodedHref = href.split(/[?#]/)[0];
+        }
+        var basePath = kmlPath.indexOf("/") === -1
+            ? ""
+            : kmlPath.substring(0, kmlPath.lastIndexOf("/") + 1);
+        var relativePath = normalizeArchivePath(basePath + decodedHref);
+        var directPath = normalizeArchivePath(decodedHref);
+        var entry = zip.file(relativePath) || zip.file(directPath);
+        if (!entry) {
+            var wanted = relativePath.toLowerCase();
+            var entryName = Object.keys(zip.files).find(function (name) {
+                return !zip.files[name].dir && normalizeArchivePath(name).toLowerCase() === wanted;
+            });
+            if (entryName) entry = zip.files[entryName];
+        }
+        if (!entry || entry.dir) {
+            return Promise.reject(new Error("GroundOverlay image was not found in KMZ: " + href));
+        }
+        return entry.async("uint8array").then(function (data) {
+            var objectUrl = URL.createObjectURL(new Blob(
+                [data],
+                { type: imageMimeType(entry.name) }
+            ));
+            return { url: objectUrl, objectUrl: objectUrl };
+        });
+    }
+
+    function verifyKMLImage(url) {
+        return new Promise(function (resolve, reject) {
+            var image = new Image();
+            image.crossOrigin = "anonymous";
+            image.onload = function () { resolve(image); };
+            image.onerror = function () {
+                reject(new Error("Could not load GroundOverlay image: " + url));
+            };
+            image.src = url;
+        });
+    }
+
+    function rotateKMLImage(image, west, south, east, north, rotation) {
+        var angle = rotation * Math.PI / 180;
+        var centerX = (west + east) / 2;
+        var centerY = (south + north) / 2;
+        var halfWidth = (east - west) / 2;
+        var halfHeight = (north - south) / 2;
+        var corners = [
+            [-halfWidth, -halfHeight],
+            [-halfWidth, halfHeight],
+            [halfWidth, -halfHeight],
+            [halfWidth, halfHeight]
+        ].map(function (point) {
+            return [
+                centerX + point[0] * Math.cos(angle) - point[1] * Math.sin(angle),
+                centerY + point[0] * Math.sin(angle) + point[1] * Math.cos(angle)
+            ];
+        });
+        var imageExtent = [
+            Math.min.apply(null, corners.map(function (point) { return point[0]; })),
+            Math.min.apply(null, corners.map(function (point) { return point[1]; })),
+            Math.max.apply(null, corners.map(function (point) { return point[0]; })),
+            Math.max.apply(null, corners.map(function (point) { return point[1]; }))
+        ];
+        var extentWidth = imageExtent[2] - imageExtent[0];
+        var extentHeight = imageExtent[3] - imageExtent[1];
+        var maxCanvasDimension = 16384;
+        var desiredScale = Math.max(
+            image.naturalWidth / (east - west),
+            image.naturalHeight / (north - south)
+        );
+        var pixelScale = Math.min(
+            desiredScale,
+            maxCanvasDimension / Math.max(extentWidth, extentHeight)
+        );
+        var sourceWidth = Math.max(1, Math.round((east - west) * pixelScale));
+        var sourceHeight = Math.max(1, Math.round((north - south) * pixelScale));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.ceil(extentWidth * pixelScale));
+        canvas.height = Math.max(1, Math.ceil(extentHeight * pixelScale));
+
+        var context = canvas.getContext("2d");
+        if (!context) return Promise.reject(new Error("Could not prepare the rotated raster overlay."));
+        context.translate(canvas.width / 2, canvas.height / 2);
+        context.rotate(-angle);
+        context.drawImage(
+            image,
+            -sourceWidth / 2,
+            -sourceHeight / 2,
+            sourceWidth,
+            sourceHeight
+        );
+
+        return new Promise(function (resolve, reject) {
+            if (typeof canvas.toBlob !== "function") {
+                reject(new Error("This browser cannot rotate raster KML overlays."));
+                return;
+            }
+            canvas.toBlob(function (blob) {
+                if (!blob) {
+                    reject(new Error("Could not encode the rotated raster overlay."));
+                    return;
+                }
+                try {
+                    var objectUrl = URL.createObjectURL(blob);
+                    resolve({
+                        url: objectUrl,
+                        objectUrl: objectUrl,
+                        imageExtent: imageExtent
+                    });
+                } catch (error) {
+                    reject(error);
+                }
+            }, "image/png");
+        });
+    }
+
+    async function importKMLText(kmlText, layerName, fileName, importType, imageResolver) {
+        var createdLayers = [];
+        var overlayErrors = [];
+        try {
+            var xml = new DOMParser().parseFromString(kmlText, "application/xml");
+            if (xml.getElementsByTagName("parsererror").length) {
+                throw new Error("The KML document is not valid XML.");
+            }
+
+            var format = new ol.format.KML({ extractStyles: true, showPointNames: false });
+            var features = format.readFeatures(kmlText, {
                 dataProjection: "EPSG:4326",
                 featureProjection: getMapProjection()
             });
-
-            if (!features || !features.length) {
-                setStatus("No features found in " + importType + " file.", "err");
-                return null;
-            }
-
             if (CONFIG.maxFeatures > 0 && features.length > CONFIG.maxFeatures) {
-                setStatus("File has " + features.length + " features (max " + CONFIG.maxFeatures + ").", "err");
+                throw new Error("File has " + features.length + " features (max " + CONFIG.maxFeatures + ").");
+            }
+
+            if (features.length) {
+                var vectorLayer = new ol.layer.Vector({
+                    source: new ol.source.Vector({ features: features }),
+                    visible: true,
+                    style: makeStyle(CONFIG.styles.kml)
+                });
+                vectorLayer.set("dataProjection", "EPSG:4326");
+                registerLayer(vectorLayer, layerName, fileName, importType);
+                createdLayers.push(vectorLayer);
+            }
+
+            var overlays = kmlElements(xml, "GroundOverlay");
+            for (var i = 0; i < overlays.length; i++) {
+                var asset = null;
+                try {
+                    if (kmlElements(overlays[i], "LatLonQuad").length) {
+                        throw new Error("Raster KML LatLonQuad overlays are not supported yet.");
+                    }
+                    var box = kmlElements(overlays[i], "LatLonBox")[0];
+                    if (!box) throw new Error("GroundOverlay is missing a LatLonBox.");
+
+                    var href = kmlElementText(overlays[i], "href");
+                    if (!href) throw new Error("GroundOverlay is missing its image href.");
+                    var west = Number(kmlElementText(box, "west"));
+                    var east = Number(kmlElementText(box, "east"));
+                    var south = Number(kmlElementText(box, "south"));
+                    var north = Number(kmlElementText(box, "north"));
+                    var rotationText = kmlElementText(box, "rotation");
+                    var rotation = rotationText ? Number(rotationText) : 0;
+                    if (![west, east, south, north, rotation].every(Number.isFinite) ||
+                        west < -180 || east > 180 || south < -90 || north > 90 ||
+                        west >= east || south >= north) {
+                        throw new Error("GroundOverlay has invalid LatLonBox bounds.");
+                    }
+                    asset = await (imageResolver || resolveKMLImageHref)(href);
+                    var image = await verifyKMLImage(asset.url);
+                    var imageExtent = [west, south, east, north];
+                    if (Math.abs(rotation) > 1e-8) {
+                        var originalAsset = asset;
+                        asset = await rotateKMLImage(image, west, south, east, north, rotation);
+                        imageExtent = asset.imageExtent;
+                        if (originalAsset.objectUrl) URL.revokeObjectURL(originalAsset.objectUrl);
+                    }
+                    var overlayLayer = new ol.layer.Image({
+                        source: new ol.source.ImageStatic({
+                            url: asset.url,
+                            imageExtent: imageExtent,
+                            projection: "EPSG:4326",
+                            crossOrigin: "anonymous"
+                        }),
+                        visible: true
+                    });
+                    var overlayName = overlays.length > 1
+                        ? layerName + " - Raster " + (i + 1)
+                        : layerName;
+                    overlayLayer.set("importExtent", ol.proj.transformExtent(
+                        imageExtent,
+                        "EPSG:4326",
+                        getMapProjection()
+                    ));
+                    overlayLayer.set("rasterImageExtent", imageExtent.slice());
+                    overlayLayer.set("dataProjection", "EPSG:4326");
+                    if (asset.objectUrl) overlayLayer.set("importObjectURL", asset.objectUrl);
+                    registerLayer(overlayLayer, overlayName, fileName, importType + " Raster");
+                    createdLayers.push(overlayLayer);
+                } catch (error) {
+                    if (asset && asset.objectUrl) URL.revokeObjectURL(asset.objectUrl);
+                    overlayErrors.push(error);
+                    console.error("KML GroundOverlay import error:", error);
+                }
+            }
+
+            if (!createdLayers.length) {
+                if (overlayErrors.length) throw overlayErrors[0];
+                setStatus("No features or raster overlays found in " + importType + " file.", "err");
                 return null;
             }
 
-            var layer = new ol.layer.Vector({
-                source: new ol.source.Vector({ features: features }),
-                visible: true,
-                style: makeStyle(CONFIG.styles.kml)
-            });
-
-            registerLayer(layer, layerName, fileName, importType);
-            zoomToLayer(layer);
-            addToHistory(layerName, importType, features.length, layer);
-            setStatus("✅ Imported " + features.length + " feature(s) from " + fileName, "ok");
-            return layer;
-        } catch (e) {
-            console.error("KML import error:", e);
-            setStatus("❌ " + e.message, "err");
+            zoomToLayer(createdLayers[0]);
+            addToHistory(layerName, importType, features.length + createdLayers.length - (features.length ? 1 : 0), createdLayers[0]);
+            if (overlayErrors.length) {
+                var partialImport = features.length
+                    ? "Imported " + features.length + " feature(s), but "
+                    : "Failed to import ";
+                setStatus(partialImport + overlayErrors.length + " raster overlay(s): " +
+                    overlayErrors[0].message, "err");
+            } else {
+                setStatus("✅ Imported " + features.length + " feature(s) and " + overlays.length +
+                    " raster overlay(s) from " + fileName, "ok");
+            }
+            return createdLayers.length === 1 ? createdLayers[0] : createdLayers;
+        } catch (error) {
+            console.error(importType + " import error:", error);
+            setStatus("❌ " + error.message, "err");
             return null;
         }
     }
@@ -653,12 +923,22 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
                 }
             }
             if (!kmlFile) throw new Error("No KML file found inside KMZ.");
-            return kmlFile.async("text");
-        }).then(function (kmlText) {
-            importKMLText(kmlText, cleanLayerName(file.name), file.name, "KMZ");
-        }).catch(function (e) {
-            console.error("KMZ import error:", e);
-            setStatus("❌ " + e.message, "err");
+            return kmlFile.async("text").then(function (kmlText) {
+                return { zip: zip, kmlPath: kmlFile.name, kmlText: kmlText };
+            });
+        }).then(function (contents) {
+            return importKMLText(
+                contents.kmlText,
+                cleanLayerName(file.name),
+                file.name,
+                "KMZ",
+                function (href) {
+                    return resolveKMZImageHref(href, contents.zip, contents.kmlPath);
+                }
+            );
+        }).catch(function (error) {
+            console.error("KMZ import error:", error);
+            setStatus("❌ " + error.message, "err");
         });
     }
 
@@ -700,6 +980,7 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
                     style: makeStyle(CONFIG.styles.geojson)
                 });
 
+                layer.set("dataProjection", "EPSG:4326");
                 registerLayer(layer, layerName, file.name, "GeoJSON");
                 zoomToLayer(layer);
                 addToHistory(layerName, "GeoJSON", features.length, layer);
@@ -716,14 +997,110 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
     /* ========================================================
        11. SHAPEFILE ZIP IMPORT
        ======================================================== */
+    function projectionCodeFromPRJ(prjText) {
+        var matches = String(prjText || "").match(/(?:AUTHORITY|ID)\s*\[\s*["']EPSG["']\s*,\s*["']?(\d+)["']?\s*\]/gi);
+        if (!matches || !matches.length) return "";
+        var lastMatch = matches[matches.length - 1].match(/(\d+)["']?\s*\]\s*$/);
+        return lastMatch ? "EPSG:" + lastMatch[1] : "";
+    }
+
+    function registerShapefileProjection(code) {
+        if (!code) return "";
+        if (ol.proj.get(code)) return code;
+
+        var match = code.match(/^EPSG:(326|327)(\d{2})$/);
+        if (match && window.proj4 && ol.proj.proj4 && ol.proj.proj4.register) {
+            var zone = Number(match[2]);
+            if (zone >= 1 && zone <= 60) {
+                window.proj4.defs(
+                    code,
+                    "+proj=utm +zone=" + zone +
+                    (match[1] === "327" ? " +south" : "") +
+                    " +datum=WGS84 +units=m +no_defs"
+                );
+                ol.proj.proj4.register(window.proj4);
+            }
+        }
+
+        return ol.proj.get(code) ? code : "";
+    }
+
+    function importShapefileWithoutPRJ(buffer, originalError) {
+        return loadScript(CONFIG.jszipCDN, "JSZip").then(function () {
+            return JSZip.loadAsync(buffer);
+        }).then(function (zip) {
+            var prjPaths = Object.keys(zip.files).filter(function (path) {
+                return !zip.files[path].dir && /\.prj$/i.test(path);
+            });
+            if (!prjPaths.length) throw originalError;
+
+            var fallbackProjection = getMapProjection();
+            var projectionByLayer = Object.create(null);
+            var unresolvedProjection = false;
+
+            return Promise.all(prjPaths.map(function (path) {
+                return zip.file(path).async("string").then(function (prjText) {
+                    var sourceProjection = registerShapefileProjection(
+                        projectionCodeFromPRJ(prjText)
+                    );
+                    if (!sourceProjection) {
+                        sourceProjection = fallbackProjection;
+                        unresolvedProjection = true;
+                    }
+                    var layerKey = path.replace(/\\/g, "/").replace(/\.prj$/i, "").toLowerCase();
+                    projectionByLayer[layerKey] = sourceProjection;
+                });
+            })).then(function () {
+                prjPaths.forEach(function (path) { zip.remove(path); });
+                return zip.generateAsync({ type: "arraybuffer" });
+            }).then(function (rawBuffer) {
+                return Promise.resolve().then(function () { return shp(rawBuffer); });
+            }).then(function (geojson) {
+                var defaultProjection = prjPaths.length === 1
+                    ? projectionByLayer[prjPaths[0].replace(/\\/g, "/").replace(/\.prj$/i, "").toLowerCase()]
+                    : fallbackProjection;
+                return {
+                    geojson: geojson,
+                    fallback: true,
+                    unresolvedProjection: unresolvedProjection,
+                    projectionForLayer: function (layer) {
+                        var layerKey = String(layer.fileName || "")
+                            .replace(/\\/g, "/")
+                            .toLowerCase();
+                        return projectionByLayer[layerKey] || defaultProjection;
+                    }
+                };
+            });
+        }).catch(function (fallbackError) {
+            if (fallbackError === originalError) throw fallbackError;
+            throw new Error(
+                "Shapefile projection conversion failed: " + originalError.message +
+                ". Raw-coordinate fallback failed: " + fallbackError.message
+            );
+        });
+    }
+
     function importShapefileZIP(file) {
         setStatus("⏳ Loading Shapefile…", "info");
 
         loadScript(CONFIG.shpjsCDN, "shp").then(function () {
             return file.arrayBuffer();
         }).then(function (buf) {
-            return shp(buf);
-        }).then(function (geojson) {
+            return Promise.resolve().then(function () { return shp(buf); }).then(function (geojson) {
+                return {
+                    geojson: geojson,
+                    fallback: false,
+                    projectionForLayer: function () { return "EPSG:4326"; }
+                };
+            }).catch(function (error) {
+                if (!/source\.inverse is not a function/i.test(error.message || "")) {
+                    throw error;
+                }
+                console.warn("Shapefile PRJ could not be transformed; retrying with raw coordinates.", error);
+                return importShapefileWithoutPRJ(buf, error);
+            });
+        }).then(function (parsed) {
+            var geojson = parsed.geojson;
             var layers = Array.isArray(geojson) ? geojson : [geojson];
             if (!layers.length) throw new Error("No data found in Shapefile.");
 
@@ -734,8 +1111,9 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
                 var gj = layers[i];
                 if (!gj || !gj.features) continue;
 
+                var sourceProjection = parsed.projectionForLayer(gj);
                 var features = fmt.readFeatures(gj, {
-                    dataProjection: "EPSG:4326",
+                    dataProjection: sourceProjection,
                     featureProjection: getMapProjection()
                 });
 
@@ -750,13 +1128,28 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
                     style: makeStyle(CONFIG.styles.shapefile)
                 });
 
+                layer.set("dataProjection", sourceProjection);
                 registerLayer(layer, layerName, file.name, "Shapefile");
                 zoomToLayer(layer);
                 addToHistory(layerName, "SHP", features.length, layer);
                 totalFeatures += features.length;
             }
 
-            setStatus("✅ Imported " + totalFeatures + " feature(s) from " + file.name, "ok");
+            if (parsed.unresolvedProjection) {
+                setStatus(
+                    "⚠️ Imported " + totalFeatures + " feature(s) with raw coordinates. " +
+                    "The .prj CRS was not recognized; the current map CRS was assumed. " +
+                    "Use the layer CRS button to assign the correct CRS.",
+                    "info"
+                );
+            } else if (parsed.fallback) {
+                setStatus(
+                    "⚠️ Imported " + totalFeatures + " feature(s) using the EPSG CRS found in the .prj file.",
+                    "info"
+                );
+            } else {
+                setStatus("✅ Imported " + totalFeatures + " feature(s) from " + file.name, "ok");
+            }
         }).catch(function (e) {
             console.error("Shapefile import error:", e);
             setStatus("❌ " + e.message, "err");
@@ -1204,6 +1597,7 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
             style: makeStyle(CONFIG.styles.csv)
         });
 
+        layer.set("dataProjection", "EPSG:4326");
         registerLayer(layer, layerName, file.name, "CSV");
         zoomToLayer(layer);
         addToHistory(layerName, "CSV", features.length, layer);
@@ -1218,6 +1612,40 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
     /* ========================================================
        14. FILE ROUTER
        ======================================================== */
+    function importPMTilesOrParquet(file, importType) {
+        if (typeof window.loadGISImportLayer !== "function") {
+            setStatus("The map layer loader is unavailable. Reload the map and try again.", "err");
+            return;
+        }
+        setStatus("⏳ Loading " + importType + "…", "info");
+        return Promise.resolve().then(function () {
+            return window.loadGISImportLayer(file);
+        }).then(function (layer) {
+            if (!layer) {
+                setStatus("A layer with this name is already loaded.", "err");
+                return;
+            }
+            var count = "tiles";
+            if (importType === "Parquet") {
+                var rows = layer.get("tableRows");
+                var source = layer.getSource && layer.getSource();
+                count = Array.isArray(rows)
+                    ? rows.length
+                    : source && typeof source.getFeatures === "function"
+                        ? source.getFeatures().length
+                        : 0;
+            }
+            addToHistory(cleanLayerName(file.name), importType, count, layer);
+            zoomToLayer(layer);
+            setStatus("✅ Imported " + file.name + (importType === "PMTiles"
+                ? ". Tiles load as you pan and zoom."
+                : "."), "ok");
+        }).catch(function (error) {
+            console.error(importType + " import error:", error);
+            setStatus("❌ " + error.message, "err");
+        });
+    }
+
     function importFile(file) {
         if (!file) return;
 
@@ -1234,8 +1662,10 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
         if (name.endsWith(".geojson") || name.endsWith(".json")) return importGeoJSONFile(file);
         if (name.endsWith(".dxf")) return importDXFFile(file);
         if (name.endsWith(".csv")) return importCSVFile(file);
+        if (name.endsWith(".pmtiles")) return importPMTilesOrParquet(file, "PMTiles");
+        if (name.endsWith(".parquet")) return importPMTilesOrParquet(file, "Parquet");
 
-        setStatus("Unsupported file type. Use KML, KMZ, SHP ZIP, GeoJSON, DXF or CSV.", "err");
+        setStatus("Unsupported file type. Use KML, KMZ, SHP ZIP, GeoJSON, DXF, CSV, PMTiles or Parquet.", "err");
     }
 
     /* ========================================================
@@ -1314,7 +1744,7 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
         button = document.createElement("button");
         button.id = CONFIG.buttonId;
         button.type = "button";
-        button.title = "Import GIS Files (KML, KMZ, SHP, GeoJSON, DXF, CSV)";
+        button.title = "Import GIS Files (KML, KMZ, SHP, GeoJSON, DXF, CSV, PMTiles, Parquet)";
         button.textContent = CONFIG.toolIcon;
 
         button.addEventListener("click", function (e) {
@@ -1362,7 +1792,7 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
         panel.innerHTML =
 '<div class="gis-imp-head">' +
 '  <div><div class="gis-imp-t">📂 Import GIS Data</div>' +
-'  <div class="gis-imp-st">KML · KMZ · SHP · GeoJSON · DXF · CSV</div></div>' +
+'  <div class="gis-imp-st">KML · KMZ · SHP · GeoJSON · DXF · CSV · PMTiles · Parquet</div></div>' +
 '  <button type="button" class="gis-imp-x" id="gis-imp-close">×</button>' +
 '</div>' +
 '<div class="gis-imp-body">' +
@@ -1371,7 +1801,7 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
 '  <div class="gis-imp-dropzone" id="gis-imp-dropzone">' +
 '    <div class="gis-imp-dropzone-icon">📁</div>' +
 '    <div class="gis-imp-dropzone-text">Click to browse or drag &amp; drop a file</div>' +
-'    <div class="gis-imp-dropzone-hint">Supported: KML, KMZ, Shapefile ZIP, GeoJSON, DXF, CSV</div>' +
+'    <div class="gis-imp-dropzone-hint">Supported: KML/KMZ rasters, Shapefile ZIP, GeoJSON, DXF, CSV, PMTiles, Parquet</div>' +
 '  </div>' +
 
 /* Format badges */
@@ -1382,6 +1812,8 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
 '    <span class="gis-imp-badge geojson">GeoJSON</span>' +
 '    <span class="gis-imp-badge dxf">DXF</span>' +
 '    <span class="gis-imp-badge csv">CSV</span>' +
+'    <span class="gis-imp-badge pmtiles">PMTiles</span>' +
+'    <span class="gis-imp-badge parquet">Parquet</span>' +
 '  </div>' +
 
 /* CSV column config (hidden by default) */
@@ -1483,7 +1915,8 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
 
         var badgeColors = {
             KML: "#e65100", KMZ: "#bf360c", Shapefile: "#1565c0", SHP: "#1565c0",
-            GeoJSON: "#2e7d32", DXF: "#7b1fa2", CSV: "#c2185b"
+            GeoJSON: "#2e7d32", DXF: "#7b1fa2", CSV: "#c2185b",
+            PMTiles: "#455a64", Parquet: "#00695c"
         };
 
         importHistory.forEach(function (entry) {
@@ -1558,6 +1991,10 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
         importFile: importFile,
         removeLayer: function (layer) {
             if (!layer || layer.get("imported") !== true) return;
+            var disposePMTiles = layer.get("pmtilesDispose");
+            if (disposePMTiles) disposePMTiles();
+            var objectUrl = layer.get("importObjectURL");
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
             var m = getMap();
             if (m) m.removeLayer(layer);
             if (typeof vectorLayers !== "undefined" && Array.isArray(vectorLayers)) {
