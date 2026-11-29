@@ -576,8 +576,15 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
         var src = layer.getSource && layer.getSource();
         var rasterImageExtent = layer.get("rasterImageExtent");
         var dataProjection = layer.get("dataProjection") || "EPSG:4326";
+        var parquetBounds = layer.get("parquetBounds");
         var ext = rasterImageExtent
             ? ol.proj.transformExtent(rasterImageExtent, dataProjection, getMapProjection())
+            : parquetBounds
+                ? ol.proj.transformExtent(
+                    parquetBounds,
+                    layer.get("parquetBoundsProjection") || dataProjection,
+                    getMapProjection()
+                )
             : layer.get("importExtent");
         var pmtilesBounds = layer.get("pmtilesBounds");
         if (!ext && pmtilesBounds) {
@@ -585,7 +592,11 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
         }
         if (!ext && src && typeof src.getExtent === "function") ext = src.getExtent();
         if (!ext || ext[0] === Infinity) return;
-        m.getView().fit(ext, { padding: [80, 80, 80, 80], duration: 800, maxZoom: 19 });
+        m.getView().fit(ext, {
+            padding: [80, 80, 80, 80],
+            duration: layer.get("parquetViewport") === true ? 0 : 800,
+            maxZoom: 19
+        });
     }
 
     function addToHistory(layerName, importType, featureCount, layer) {
@@ -1628,8 +1639,11 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
             var count = "tiles";
             if (importType === "Parquet") {
                 var rows = layer.get("tableRows");
+                var parquetRowCount = layer.get("parquetRowCount");
                 var source = layer.getSource && layer.getSource();
-                count = Array.isArray(rows)
+                count = typeof parquetRowCount === "number"
+                    ? parquetRowCount
+                    : Array.isArray(rows)
                     ? rows.length
                     : source && typeof source.getFeatures === "function"
                         ? source.getFeatures().length
@@ -1993,6 +2007,8 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
             if (!layer || layer.get("imported") !== true) return;
             var disposePMTiles = layer.get("pmtilesDispose");
             if (disposePMTiles) disposePMTiles();
+            var disposeParquet = layer.get("parquetDispose");
+            if (disposeParquet) disposeParquet();
             var objectUrl = layer.get("importObjectURL");
             if (objectUrl) URL.revokeObjectURL(objectUrl);
             var m = getMap();
