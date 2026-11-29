@@ -1,134 +1,299 @@
-// ============================================================
-// 🧰 MAP TOOL MANAGER v3.5 - STABLE
-// Drag · Show/Hide · Persist · Dynamic Registration Handshake
-//
-// v3.5 CHANGELOG
-//  ✔ Updated 'coords' selector to recognize Coordinate HUD v5.x
-//  ✔ Updated default position to bottom-left (matches new HUD)
-//  ✔ Legacy '.coordinates-readout' kept as fallback selector
-//  ✔ All v3.4 features retained
-// ============================================================
+
+/* ============================================================
+   MAP TOOL MANAGER v3.8
+   Web Map Survey — QGIS2Web / OpenLayers
+   Features:
+   - Drag and reposition controls
+   - Show / hide controls
+   - Save positions and visibility
+   - Dynamic tool registration
+   - GitHub Pages-compatible script loading
+   - Adangal / BhuNaksha integration
+   - Village cache script loading
+   ============================================================ */
 
 (function () {
     'use strict';
 
-    /* ================================================================
-       STORAGE KEYS & AUTO-LOAD CONFIG
-       ================================================================ */
-    var POS_KEY = 'map-ctrl-positions-v3';
-    var VIS_KEY = 'map-ctrl-visibility-v3';
+    if (window.__MAP_TOOL_MANAGER_V38__) return;
+    window.__MAP_TOOL_MANAGER_V38__ = true;
 
-    var JS_FOLDER_PATH = 'js/';
+    // --------------------------------------------------------
+    // CONFIGURATION
+    // --------------------------------------------------------
 
-    var STATIC_FALLBACK_FILES = [
+    const POS_KEY = 'map-ctrl-positions-v3';
+    const VIS_KEY = 'map-ctrl-visibility-v3';
+
+    const managerScript =
+        document.currentScript ||
+        Array.from(document.scripts).find(s =>
+            /map-tool-manager/i.test(s.src)
+        );
+
+    const managerURL = managerScript && managerScript.src
+        ? managerScript.src
+        : new URL('js/map-tool-manager.js', document.baseURI).href;
+
+    const JS_FOLDER_PATH = new URL('./', managerURL).href;
+
+    // Add new tool filenames here when required.
+    const STATIC_FALLBACK_FILES = [
         'stage6-attribute-search.js',
         'stage14-measure-tool.js',
         'stage16-external-basemaps.js',
         'stage17-advanced-export.js',
-        'gis-import-tool.js'
+        'gis-import-tool.js',
+        'bhunaksha-tool.js',
+        'bhunaksha-village-cache.js'
     ];
 
-    /* ================================================================
-       BUILT-IN CONTROL REGISTRY
-       ================================================================ */
-    var CONTROLS = [
-        { id: 'zoom',          name: 'Zoom',             icon: '🔍', selector: '.ol-zoom',                                                   defaults: { top: 12,  left: 12 },  visible: true },
-        { id: 'measure',       name: 'Measure',          icon: '📏', selector: '#stage14-control, #stage14-measure-button',                   defaults: { top: 132, left: 12 },  visible: true },
-        { id: 'geolocate',     name: 'My Location',      icon: '📍', selector: '.ol-control.geolocate',                                      defaults: { top: 184, left: 12 },  visible: true },
-        { id: 'style-btn',     name: 'Style Editor',     icon: '🎨', selector: '#dynamic-style-open-button, .dynamic-style-control',         defaults: { top: 236, left: 12 },  visible: true },
-        { id: 'search',        name: 'Search',           icon: '🔎', selector: '#stage6-search-button, #btn-search',                         defaults: { top: 288, left: 12 },  visible: true },
-        { id: 'msd',           name: 'Polygon Division', icon: '✂️', selector: '#msd-toggle-btn',                                            defaults: { top: 340, left: 12 },  visible: true },
-        { id: 'stage17',       name: 'Export Layers',    icon: '📤', selector: '#stage17-export-button',                                     defaults: { top: 392, left: 12 },  visible: true },
-        { id: 'import',        name: 'Import GIS Data',  icon: '📂', selector: '#gis-import-button',                                         defaults: { top: 444, left: 12 },  visible: true },
-        { id: 'north',         name: 'North Arrow',      icon: '🧭', selector: '.stage15-north-symbol',                                      defaults: { top: 12,  right: 12 }, visible: true },
-        { id: 'layers',        name: 'Layer Switcher',   icon: '📑', selector: '.layer-switcher',                                            defaults: { top: 78,  right: 12 }, visible: true },
-        { id: 'stage16',       name: 'External Maps',    icon: '🌐', selector: '#stage16-map-services-button',                               defaults: { top: 136, right: 12 }, visible: true },
-        /* ★ UPDATED selector + default position for Coordinate HUD v5.x */
-        { id: 'coords',        name: 'Coordinate HUD',   icon: '📐', selector: '#stage16-coordinate-hud, .s16-root, .coordinates-readout',    defaults: { bottom: 14, left: 14 }, visible: true }
+    // --------------------------------------------------------
+    // TOOL REGISTRY
+    // --------------------------------------------------------
+
+    const CONTROLS = [
+        {
+            id: 'zoom',
+            name: 'Zoom',
+            icon: '🔍',
+            selector: '.ol-zoom',
+            defaults: { top: 12, left: 12 },
+            visible: true
+        },
+        {
+            id: 'measure',
+            name: 'Measure',
+            icon: '📏',
+            selector: '#stage14-control, #stage14-measure-button',
+            defaults: { top: 132, left: 12 },
+            visible: true
+        },
+        {
+            id: 'geolocate',
+            name: 'My Location',
+            icon: '📍',
+            selector: '.ol-control.geolocate',
+            defaults: { top: 184, left: 12 },
+            visible: true
+        },
+        {
+            id: 'style-btn',
+            name: 'Style Editor',
+            icon: '🎨',
+            selector: '#dynamic-style-open-button, .dynamic-style-control',
+            defaults: { top: 236, left: 12 },
+            visible: true
+        },
+        {
+            id: 'search',
+            name: 'Search',
+            icon: '🔎',
+            selector: '#stage6-search-button, #btn-search',
+            defaults: { top: 288, left: 12 },
+            visible: true
+        },
+        {
+            id: 'msd',
+            name: 'Polygon Division',
+            icon: '✂️',
+            selector: '#msd-toggle-btn',
+            defaults: { top: 340, left: 12 },
+            visible: true
+        },
+        {
+            id: 'stage17',
+            name: 'Export Layers',
+            icon: '📤',
+            selector: '#stage17-export-button',
+            defaults: { top: 392, left: 12 },
+            visible: true
+        },
+        {
+            id: 'import',
+            name: 'Import GIS Data',
+            icon: '📂',
+            selector: '#gis-import-button',
+            defaults: { top: 444, left: 12 },
+            visible: true
+        },
+        {
+            id: 'plot-report',
+            name: 'Plot Report Tool',
+            icon: '📋',
+            selector: '.prt-main-btn',
+            defaults: { bottom: 20, right: 20 },
+            visible: true
+        },
+        {
+            id: 'bhunaksha',
+            name: 'Adangal / BhuNaksha',
+            icon: '🗺️',
+            selector:
+                '#bhunaksha-compact-tool .bn-open, ' +
+                '#bhunaksha-search-tool, ' +
+                '#bhunaksha-tool-button, ' +
+                '.bhunaksha-tool-button',
+            defaults: { bottom: 64, left: 12 },
+            visible: true
+        },
+        {
+            id: 'north',
+            name: 'North Arrow',
+            icon: '🧭',
+            selector: '.stage15-north-symbol',
+            defaults: { top: 12, right: 12 },
+            visible: true
+        },
+        {
+            id: 'layers',
+            name: 'Layer Switcher',
+            icon: '📑',
+            selector: '.layer-switcher',
+            defaults: { top: 78, right: 12 },
+            visible: true
+        },
+        {
+            id: 'stage16',
+            name: 'External Maps',
+            icon: '🌐',
+            selector: '#stage16-map-services-button',
+            defaults: { top: 136, right: 12 },
+            visible: true
+        },
+        {
+            id: 'coords',
+            name: 'Coordinate HUD',
+            icon: '📐',
+            selector:
+                '#stage16-coordinate-hud, ' +
+                '.s16-root, .coordinates-readout',
+            defaults: { bottom: 14, left: 14 },
+            visible: true
+        }
     ];
 
-    /* Merge anything that registered before we loaded */
-    (window.MapToolRegistry || []).forEach(function (cfg) {
+    // Merge registrations made by tool scripts.
+    const initialRegistry = Array.isArray(window.MapToolRegistry)
+        ? window.MapToolRegistry
+        : [];
+
+    initialRegistry.forEach(cfg => {
         if (!cfg || !cfg.id) return;
-        var exists = CONTROLS.some(function (c) { return c.id === cfg.id; });
-        if (!exists) CONTROLS.push(cfg);
+
+        const index = CONTROLS.findIndex(item => item.id === cfg.id);
+
+        if (index >= 0) {
+            CONTROLS[index] = Object.assign({}, CONTROLS[index], cfg);
+        } else {
+            CONTROLS.push(cfg);
+        }
     });
 
     window.MapToolRegistry = CONTROLS;
 
-    /* ================================================================
-       STATE
-       ================================================================ */
-    var editMode = false;
-    var panelOpen = false;
-    var positions = {};
-    var visibility = {};
-    var elements = new Map();
-    var drag = null;
+    // --------------------------------------------------------
+    // STATE
+    // --------------------------------------------------------
 
-    var toggleBtn, panel;
+    let editMode = false;
+    let panelOpen = false;
+    let positions = {};
+    let visibility = {};
+    let elements = new Map();
+    let drag = null;
+    let toggleBtn;
+    let panel;
+    let refreshTimer = null;
+    let observer = null;
 
-    /* ================================================================
-       DYNAMIC LOADER ENGINE
-       ================================================================ */
+    const loadedScripts = new Set();
+
+    function emit(name, detail) {
+        document.dispatchEvent(
+            new CustomEvent(name, { detail })
+        );
+    }
+
+    // --------------------------------------------------------
+    // SCRIPT LOADER
+    // --------------------------------------------------------
+
+    function normalizePath(path) {
+        try {
+            const url = new URL(path, document.baseURI);
+            return url.pathname.toLowerCase();
+        } catch (error) {
+            return String(path || '')
+                .split('#')[0]
+                .split('?')[0]
+                .toLowerCase();
+        }
+    }
+
     function loadScripts(files) {
-        var existingScripts = Array.from(document.querySelectorAll('script')).map(function (s) {
-            return (s.getAttribute('src') || '').toLowerCase();
-        });
+        const existing = Array.from(
+            document.querySelectorAll('script[src]')
+        ).map(script =>
+            normalizePath(script.src || script.getAttribute('src'))
+        );
 
-        files.forEach(function (file) {
-            var fullPath = (file.indexOf('/') === -1) ? (JS_FOLDER_PATH + file) : file;
-            var lowPath = fullPath.toLowerCase();
+        files.forEach(file => {
+            const fullURL = new URL(file, JS_FOLDER_PATH).href;
+            const target = normalizePath(fullURL);
+            const assetPath = 'js/' + file.replace(/^\.?\//, '');
 
-            var alreadyLoaded = existingScripts.some(function (src) {
-                return src.indexOf(lowPath) !== -1 || lowPath.indexOf(src) !== -1;
-            });
+            if (window.__APP_REMOVED_SCRIPTS__ &&
+                window.__APP_REMOVED_SCRIPTS__.indexOf(assetPath) !== -1) return;
 
-            if (!alreadyLoaded) {
-                var s = document.createElement('script');
-                s.src = fullPath;
-                s.async = true;
-                document.head.appendChild(s);
-            }
+            // Do not load scripts already referenced by the page.
+            if (existing.some(src =>
+                src === target || src.endsWith(target)
+            )) return;
+
+            if (loadedScripts.has(target)) return;
+
+            loadedScripts.add(target);
+
+            const script = document.createElement('script');
+            const assetVersion = window.__APP_SCRIPT_VERSIONS__ &&
+                window.__APP_SCRIPT_VERSIONS__[assetPath];
+            script.src = assetVersion
+                ? fullURL + '?v=' + encodeURIComponent(assetVersion)
+                : fullURL;
+            script.async = true;
+
+            script.onload = function () {
+                scheduleRefresh();
+            };
+
+            script.onerror = function () {
+                loadedScripts.delete(target);
+                console.warn(
+                    '[Map Tool Manager] Could not load:',
+                    fullURL
+                );
+            };
+
+            document.head.appendChild(script);
         });
     }
 
     function autoHarvestTools() {
-        fetch(JS_FOLDER_PATH)
-            .then(function (res) {
-                if (!res.ok) throw new Error("Directory indexing unavailable");
-                return res.text();
-            })
-            .then(function (html) {
-                var regex = /href="([^"]+\.js)"/gi;
-                var match, files = [];
-                while ((match = regex.exec(html)) !== null) {
-                    var f = match[1];
-                    if (f.indexOf('map-tool-manager') === -1) {
-                        files.push(f);
-                    }
-                }
-                if (files.length > 0) {
-                    loadScripts(files);
-                } else {
-                    loadScripts(STATIC_FALLBACK_FILES);
-                }
-            })
-            .catch(function () {
-                loadScripts(STATIC_FALLBACK_FILES);
-            });
+        loadScripts(STATIC_FALLBACK_FILES);
     }
 
-    /* ================================================================
-       CSS INJECTION
-       ================================================================ */
+    // --------------------------------------------------------
+    // CSS
+    // --------------------------------------------------------
+
     function injectCSS() {
         if (document.getElementById('map-tool-manager-css')) return;
 
-        var style = document.createElement('style');
+        const style = document.createElement('style');
         style.id = 'map-tool-manager-css';
-        style.textContent = `
 
+        style.textContent = `
 .map-control-hidden {
     display: none !important;
     visibility: hidden !important;
@@ -139,99 +304,95 @@ body.drag-edit-mode .map-control-hidden {
     display: flex !important;
     visibility: visible !important;
     pointer-events: auto !important;
-    opacity: .3 !important;
+    opacity: .4 !important;
     filter: grayscale(1);
 }
 
-body.drag-edit-mode .map-control-hidden:hover { opacity: .55 !important; }
-
-.draggable-control { touch-action: none; user-select: none; }
+.draggable-control {
+    touch-action: none;
+    user-select: none;
+}
 
 body.drag-edit-mode .draggable-control {
     outline: 2px dashed var(--ui-accent, #1f6feb) !important;
     outline-offset: 3px;
     cursor: grab !important;
     transform: none !important;
-    animation: none !important;
-}
-
-body.drag-edit-mode .draggable-control:hover { transform: none !important; }
-
-body.drag-edit-mode .draggable-control > *:not(.ctrl-badge) {
-    pointer-events: none !important;
 }
 
 .draggable-control.is-dragging {
     z-index: 100000 !important;
-    opacity: .9 !important;
-    transform: none !important;
-    transition: none !important;
+    opacity: .92 !important;
     cursor: grabbing !important;
     box-shadow: 0 8px 32px rgba(16,24,40,.35) !important;
 }
 
 .ctrl-badge {
     position: absolute;
-    top: -8px; right: -8px;
-    width: 20px; height: 20px;
+    top: -8px;
+    right: -8px;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
-    border: 2px solid #fff;
+    border: 2px solid white;
     display: none;
     align-items: center;
     justify-content: center;
-    font-size: 10px;
-    line-height: 1;
-    font-family: system-ui, sans-serif;
+    font: 10px/1 system-ui, sans-serif;
     cursor: pointer;
     z-index: 100002;
-    box-shadow: 0 1px 4px rgba(0,0,0,.28);
-    transition: transform .1s ease;
     pointer-events: auto !important;
+    box-shadow: 0 1px 4px rgba(0,0,0,.28);
 }
 
-.ctrl-badge:hover { transform: scale(1.22); }
-.ctrl-badge--visible { background: #dc2626; color: #fff; }
-.ctrl-badge--hidden  { background: #16a34a; color: #fff; }
-body.drag-edit-mode .ctrl-badge { display: flex; }
+.ctrl-badge--visible {
+    background: #dc2626;
+    color: white;
+}
+
+.ctrl-badge--hidden {
+    background: #16a34a;
+    color: white;
+}
+
+body.drag-edit-mode .ctrl-badge {
+    display: flex;
+}
 
 #toolbar-toggle {
     position: fixed;
-    bottom: 12px; left: 12px;
-    z-index: 99990;
-    width: 44px; height: 44px;
-    display: flex; align-items: center; justify-content: center;
-    background: var(--ui-bg, #fff);
+    bottom: 12px;
+    left: 12px;
+    z-index: 2147483000;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--ui-bg, white);
     color: var(--ui-text, #1d2430);
     border: 1px solid var(--ui-border, #d7dce3);
     border-radius: 50%;
     box-shadow: 0 1px 4px rgba(16,24,40,.16);
     cursor: pointer;
     font-size: 20px;
-    user-select: none;
-    -webkit-tap-highlight-color: transparent;
-    transition: background .15s ease, border-color .15s ease, transform .15s ease;
-}
-
-#toolbar-toggle:hover {
-    background: var(--ui-bg-hover, #eef1f5);
-    border-color: var(--ui-accent, #1f6feb);
-    transform: scale(1.08);
 }
 
 #toolbar-toggle.active {
     background: var(--ui-accent, #1f6feb);
-    border-color: var(--ui-accent, #1f6feb);
-    color: #fff;
+    color: white;
 }
 
 #tool-manager-panel {
     position: fixed;
-    bottom: 66px; left: 12px;
-    z-index: 56000;
+    bottom: 66px;
+    left: 12px;
+    z-index: 2147482999;
     width: 264px;
     max-width: calc(100vw - 24px);
     max-height: calc(100vh - 100px);
-    background: var(--ui-bg, #fff);
+    background: var(--ui-bg, white);
+    color: var(--ui-text, #1d2430);
     border: 1px solid var(--ui-border, #d7dce3);
     border-radius: 10px;
     box-shadow: 0 4px 18px rgba(16,24,40,.18);
@@ -242,367 +403,371 @@ body.drag-edit-mode .ctrl-badge { display: flex; }
     overflow: hidden;
 }
 
-#tool-manager-panel.open { display: flex; animation: tm-up .18s ease; }
+#tool-manager-panel.open {
+    display: flex;
+    animation: tm-up .18s ease;
+}
+
+#tool-manager-panel * {
+    box-sizing: border-box;
+}
 
 @keyframes tm-up {
     from { opacity: 0; transform: translateY(10px); }
-    to   { opacity: 1; transform: translateY(0); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
-#tool-manager-panel * { box-sizing: border-box; }
-
 .tm-header {
-    display: flex; align-items: center; justify-content: space-between;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     padding: 10px 12px;
-    background: linear-gradient(135deg, var(--ui-accent, #1f6feb), var(--ui-accent-dark, #1657b0));
-    color: #fff; font-size: 13px; font-weight: 700;
+    background: var(--ui-accent, #1f6feb);
+    color: white;
+    font-size: 13px;
+    font-weight: 700;
     flex-shrink: 0;
 }
 
 .tm-close {
-    width: 24px; height: 24px;
-    display: flex; align-items: center; justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: 0;
+    border-radius: 5px;
     background: rgba(255,255,255,.18);
-    border: none; border-radius: 5px;
-    color: #fff; font-size: 15px; cursor: pointer;
+    color: white;
+    cursor: pointer;
 }
 
-.tm-close:hover { background: rgba(255,255,255,.34); }
-
-.tm-body { flex: 1; overflow-y: auto; padding: 8px 10px; min-height: 0; }
+.tm-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 10px;
+    min-height: 0;
+}
 
 .tm-tool-row {
-    display: flex; align-items: center; gap: 8px;
-    padding: 7px 8px; margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px;
+    margin-bottom: 4px;
     border: 1px solid var(--ui-border-soft, #e9edf2);
     border-radius: 7px;
     background: var(--ui-bg-subtle, #f5f7fa);
 }
 
-.tm-tool-row:hover { background: var(--ui-bg-hover, #eef1f5); }
+.tm-switch {
+    position: relative;
+    width: 36px;
+    height: 20px;
+    flex-shrink: 0;
+    cursor: pointer;
+}
 
-.tm-switch { position: relative; width: 36px; height: 20px; flex-shrink: 0; cursor: pointer; }
-.tm-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.tm-switch input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
 
 .tm-switch-track {
-    position: absolute; inset: 0;
-    background: var(--ui-border-strong, #aeb6c2);
-    border-radius: 10px; transition: background .2s ease;
+    position: absolute;
+    inset: 0;
+    background: #aeb6c2;
+    border-radius: 10px;
 }
 
-.tm-switch input:checked + .tm-switch-track { background: var(--ui-accent, #1f6feb); }
+.tm-switch input:checked + .tm-switch-track {
+    background: var(--ui-accent, #1f6feb);
+}
 
 .tm-switch-thumb {
-    position: absolute; top: 2px; left: 2px;
-    width: 16px; height: 16px;
-    background: #fff; border-radius: 50%;
-    box-shadow: 0 1px 3px rgba(0,0,0,.22);
-    transition: transform .2s ease;
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    background: white;
+    border-radius: 50%;
+    pointer-events: none;
+    transition: transform .2s;
 }
 
-.tm-switch input:checked ~ .tm-switch-thumb { transform: translateX(16px); }
+.tm-switch input:checked ~ .tm-switch-thumb {
+    transform: translateX(16px);
+}
 
 .tm-tool-icon {
-    width: 24px; height: 24px; flex-shrink: 0;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 14px; border-radius: 5px;
-    background: var(--ui-bg, #fff);
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    border-radius: 5px;
+    background: white;
     border: 1px solid var(--ui-border-soft, #e9edf2);
 }
 
 .tm-tool-name {
-    flex: 1; font-size: 12px; font-weight: 600;
-    color: var(--ui-text, #1d2430);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    flex: 1;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-.tm-tool-row.is-hidden .tm-tool-name { color: #8b93a1; text-decoration: line-through; }
-.tm-tool-row.is-hidden .tm-tool-icon { opacity: .4; }
-.tm-tool-row.missing .tm-tool-name   { font-style: italic; color: #8b93a1; }
+.tm-tool-row.is-hidden .tm-tool-name {
+    color: #8b93a1;
+    text-decoration: line-through;
+}
+
+.tm-tool-row.missing .tm-tool-name {
+    color: #8b93a1;
+    font-style: italic;
+}
 
 .tm-footer {
-    display: flex; gap: 6px; padding: 8px 10px;
+    display: flex;
+    gap: 6px;
+    padding: 8px 10px;
     border-top: 1px solid var(--ui-border-soft, #e9edf2);
-    background: var(--ui-bg-subtle, #f5f7fa);
     flex-shrink: 0;
 }
 
 .tm-footer-btn {
-    flex: 1; height: 30px;
-    display: flex; align-items: center; justify-content: center;
+    flex: 1;
+    min-width: 0;
+    min-height: 32px;
     border: 1px solid var(--ui-border, #d7dce3);
     border-radius: 7px;
-    background: var(--ui-bg, #fff);
+    background: var(--ui-bg, white);
     color: var(--ui-text, #1d2430);
-    font-family: inherit; font-size: 10.5px; font-weight: 700;
-    cursor: pointer; white-space: nowrap;
+    font: 700 10.5px system-ui, sans-serif;
+    cursor: pointer;
 }
 
-.tm-footer-btn:hover { background: var(--ui-bg-hover, #eef1f5); border-color: var(--ui-accent, #1f6feb); }
-.tm-footer-btn--accent { background: var(--ui-accent, #1f6feb); border-color: var(--ui-accent, #1f6feb); color: #fff; }
-.tm-footer-btn--accent:hover { background: var(--ui-accent-dark, #1657b0); }
-.tm-footer-btn--danger { color: #dc2626; border-color: rgba(220,38,38,.3); }
-.tm-footer-btn--danger:hover { background: rgba(220,38,38,.08); border-color: #dc2626; }
+.tm-footer-btn--accent {
+    background: var(--ui-accent, #1f6feb);
+    border-color: var(--ui-accent, #1f6feb);
+    color: white;
+}
+
+.tm-footer-btn--danger {
+    color: #dc2626;
+}
 
 #drag-mode-banner {
-    position: fixed; top: 0; left: 0; right: 0;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
     height: 34px;
-    display: none; align-items: center; justify-content: center; gap: 8px;
-    background: linear-gradient(135deg, var(--ui-accent, #1f6feb), var(--ui-accent-dark, #1657b0));
-    color: #fff;
-    font-family: var(--ui-font, system-ui, sans-serif);
-    font-size: 12px; font-weight: 700;
-    z-index: 100003;
-    box-shadow: 0 2px 12px rgba(31,111,235,.35);
-    user-select: none;
-    padding: 0 10px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: var(--ui-accent, #1f6feb);
+    color: white;
+    font: 700 12px system-ui, sans-serif;
+    z-index: 2147483001;
+    padding: 0 8px;
     text-align: center;
 }
 
-body.drag-edit-mode #drag-mode-banner { display: flex; }
-
-.banner-dot {
-    width: 8px; height: 8px; background: #fff; border-radius: 50%;
-    animation: tm-pulse 1.2s ease infinite;
+body.drag-edit-mode #drag-mode-banner {
+    display: flex;
 }
-
-@keyframes tm-pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
 
 @media (max-width: 600px) {
-    #toolbar-toggle { width: 40px; height: 40px; font-size: 18px; bottom: 8px; left: 8px; }
-    #tool-manager-panel { bottom: 56px; left: 8px; width: calc(100vw - 16px); }
-    #drag-mode-banner { font-size: 10.5px; height: 32px; }
+    #toolbar-toggle {
+        width: 40px;
+        height: 40px;
+        font-size: 18px;
+        bottom: 8px;
+        left: 8px;
+    }
+
+    #tool-manager-panel {
+        bottom: 56px;
+        left: 8px;
+        width: calc(100vw - 16px);
+    }
+
+    #drag-mode-banner {
+        font-size: 10.5px;
+        height: 32px;
+    }
 }
-        `;
+`;
 
         document.head.appendChild(style);
     }
 
-    /* ================================================================
-       STORAGE
-       ================================================================ */
+    // --------------------------------------------------------
+    // SAVE / LOAD SETTINGS
+    // --------------------------------------------------------
+
     function loadState() {
-        try { positions = JSON.parse(localStorage.getItem(POS_KEY) || '{}'); }
-        catch (e) { positions = {}; }
-
-        try { visibility = JSON.parse(localStorage.getItem(VIS_KEY) || '{}'); }
-        catch (e) { visibility = {}; }
-
-        if (visibility['style-control'] !== undefined && visibility['style-btn'] === undefined) {
-            visibility['style-btn'] = visibility['style-control'];
+        try {
+            positions = JSON.parse(
+                localStorage.getItem(POS_KEY) || '{}'
+            ) || {};
+        } catch (error) {
+            positions = {};
         }
-        delete visibility['style-control'];
 
-        if (positions['style-control'] && !positions['style-btn']) {
+        try {
+            visibility = JSON.parse(
+                localStorage.getItem(VIS_KEY) || '{}'
+            ) || {};
+        } catch (error) {
+            visibility = {};
+        }
+
+        // Migrate old Style Editor IDs.
+        if (
+            positions['style-control'] &&
+            !positions['style-btn']
+        ) {
             positions['style-btn'] = positions['style-control'];
         }
+
+        if (
+            visibility['style-control'] !== undefined &&
+            visibility['style-btn'] === undefined
+        ) {
+            visibility['style-btn'] = visibility['style-control'];
+        }
+
         delete positions['style-control'];
+        delete visibility['style-control'];
     }
 
     function savePositions() {
-        try { localStorage.setItem(POS_KEY, JSON.stringify(positions)); } catch (e) {}
+        try {
+            localStorage.setItem(POS_KEY, JSON.stringify(positions));
+        } catch (error) {}
     }
 
     function saveVisibility() {
-        try { localStorage.setItem(VIS_KEY, JSON.stringify(visibility)); } catch (e) {}
+        try {
+            localStorage.setItem(VIS_KEY, JSON.stringify(visibility));
+        } catch (error) {}
     }
 
-    function emit(name, detail) {
-        document.dispatchEvent(new CustomEvent(name, { detail: detail }));
-    }
+    // --------------------------------------------------------
+    // FIND AND DISCOVER CONTROLS
+    // --------------------------------------------------------
 
     function findElement(cfg) {
-        var list = cfg.selector.split(',');
-        for (var i = 0; i < list.length; i++) {
-            var el = document.querySelector(list[i].trim());
-            if (el) return el;
+        if (!cfg || !cfg.selector) return null;
+
+        const selectors = String(cfg.selector).split(',');
+
+        for (const selector of selectors) {
+            try {
+                const element = document.querySelector(selector.trim());
+                if (element) return element;
+            } catch (error) {
+                console.warn(
+                    '[Map Tool Manager] Invalid selector:',
+                    selector,
+                    error
+                );
+            }
         }
+
         return null;
     }
 
     function discover() {
         elements.clear();
-        CONTROLS.forEach(function (cfg) {
-            var el = findElement(cfg);
-            if (el) elements.set(cfg.id, { el: el, cfg: cfg });
+
+        CONTROLS.forEach(cfg => {
+            const element = findElement(cfg);
+
+            if (element) {
+                elements.set(cfg.id, { el: element, cfg });
+            }
         });
     }
 
     function getPos(cfg) {
-        return positions[cfg.id] || Object.assign({}, cfg.defaults);
+        return positions[cfg.id] ||
+            Object.assign({}, cfg.defaults || { top: 12, left: 12 });
     }
 
-    function applyPos(el, pos) {
-        el.style.removeProperty('top');
-        el.style.removeProperty('left');
-        el.style.removeProperty('right');
-        el.style.removeProperty('bottom');
+    function applyPos(element, pos) {
+        if (!element || !pos) return;
 
-        if (pos.top !== undefined)
-            el.style.setProperty('top', pos.top + 'px', 'important');
+        ['top', 'left', 'right', 'bottom'].forEach(key => {
+            element.style.removeProperty(key);
+        });
 
-        if (pos.left !== undefined)
-            el.style.setProperty('left', pos.left + 'px', 'important');
+        if (pos.top !== undefined) {
+            element.style.setProperty('top', pos.top + 'px', 'important');
+        }
+
+        if (pos.left !== undefined) {
+            element.style.setProperty('left', pos.left + 'px', 'important');
+        }
 
         if (pos.right !== undefined) {
-            el.style.setProperty('right', pos.right + 'px', 'important');
-            el.style.setProperty('left', 'auto', 'important');
+            element.style.setProperty('right', pos.right + 'px', 'important');
+            element.style.setProperty('left', 'auto', 'important');
         }
 
         if (pos.bottom !== undefined) {
-            el.style.setProperty('bottom', pos.bottom + 'px', 'important');
-            el.style.setProperty('top', 'auto', 'important');
+            element.style.setProperty('bottom', pos.bottom + 'px', 'important');
+            element.style.setProperty('top', 'auto', 'important');
         }
 
-        el.style.setProperty('position', 'fixed', 'important');
-        el.style.setProperty('margin', '0', 'important');
+        element.style.setProperty('position', 'fixed', 'important');
+        element.style.setProperty('margin', '0', 'important');
     }
 
     function applyAllPositions() {
-        elements.forEach(function (entry) {
+        elements.forEach(entry => {
             applyPos(entry.el, getPos(entry.cfg));
         });
     }
 
     function isVisible(id) {
-        if (visibility[id] !== undefined) return visibility[id];
-        var cfg = CONTROLS.find(function (c) { return c.id === id; });
+        if (visibility[id] !== undefined) {
+            return !!visibility[id];
+        }
+
+        const cfg = CONTROLS.find(item => item.id === id);
         return cfg ? cfg.visible !== false : true;
     }
 
-    function paintVisibility(el, show) {
+    function paintVisibility(element, show) {
+        if (!element) return;
+
         if (show) {
-            el.classList.remove('map-control-hidden');
-            el.style.removeProperty('display');
+            element.classList.remove('map-control-hidden');
+            element.style.removeProperty('display');
+            element.style.removeProperty('visibility');
+            element.style.removeProperty('pointer-events');
         } else {
-            el.classList.add('map-control-hidden');
-            if (!editMode) el.style.setProperty('display', 'none', 'important');
-            else el.style.removeProperty('display');
-        }
-    }
+            element.classList.add('map-control-hidden');
 
-    function setVisible(id, show) {
-        visibility[id] = show;
-        saveVisibility();
-
-        var entry = elements.get(id);
-        if (entry) {
-            paintVisibility(entry.el, show);
-            updateBadge(entry.el, id);
-        }
-
-        emit('maptool:visibility', { id: id, visible: show });
-        refreshPanel();
-    }
-
-    function applyAllVisibility() {
-        elements.forEach(function (entry, id) {
-            paintVisibility(entry.el, isVisible(id));
-        });
-    }
-
-    function ptr(e) {
-        if (e.touches && e.touches.length)
-            return { x: e.touches[0].clientX, y: e.touches[0].clientY };
-        return { x: e.clientX, y: e.clientY };
-    }
-
-    function onStart(e) {
-        if (!editMode) return;
-
-        var el = e.currentTarget;
-        var id = el.dataset.ctrlId;
-        if (!id) return;
-
-        e.preventDefault();
-        e.stopPropagation();
-
-        el.classList.add('is-dragging');
-        el.style.setProperty('z-index', '100000', 'important');
-        el.dataset.moved = '0';
-
-        var suppress = function (ev) {
-            if (el.dataset.moved === '1') {
-                ev.stopImmediatePropagation();
-                ev.preventDefault();
+            if (!editMode) {
+                element.style.setProperty('display', 'none', 'important');
+            } else {
+                element.style.removeProperty('display');
             }
-            el.dataset.moved = '0';
-            el.removeEventListener('click', suppress, true);
-        };
-        el.addEventListener('click', suppress, true);
-
-        var p = ptr(e);
-        var r = el.getBoundingClientRect();
-
-        drag = { id: id, el: el, ox: p.x - r.left, oy: p.y - r.top, moved: false };
-
-        document.addEventListener('mousemove', onMove, { passive: false });
-        document.addEventListener('mouseup', onEnd);
-        document.addEventListener('touchmove', onMove, { passive: false });
-        document.addEventListener('touchend', onEnd);
-    }
-
-    function onMove(e) {
-        if (!drag) return;
-        e.preventDefault();
-
-        drag.moved = true;
-        drag.el.dataset.moved = '1';
-
-        var p = ptr(e);
-        var el = drag.el;
-        var r = el.getBoundingClientRect();
-
-        var vw = window.innerWidth;
-        var vh = window.innerHeight;
-
-        var nl = Math.max(0, Math.min(p.x - drag.ox, vw - r.width));
-        var nt = Math.max(0, Math.min(p.y - drag.oy, vh - r.height));
-
-        el.style.setProperty('top', nt + 'px', 'important');
-        el.style.setProperty('left', nl + 'px', 'important');
-        el.style.setProperty('right', 'auto', 'important');
-        el.style.setProperty('bottom', 'auto', 'important');
-    }
-
-    function onEnd() {
-        if (!drag) return;
-
-        var el = drag.el;
-        var id = drag.id;
-
-        el.classList.remove('is-dragging');
-        el.style.removeProperty('z-index');
-
-        if (drag.moved) {
-            var r = el.getBoundingClientRect();
-            var vw = window.innerWidth;
-            var vh = window.innerHeight;
-
-            var fl = r.left, fr = vw - r.right;
-            var ft = r.top,  fb = vh - r.bottom;
-
-            var pos = {};
-            if (fr < fl) pos.right = Math.round(fr); else pos.left = Math.round(fl);
-            if (fb < ft) pos.bottom = Math.round(fb); else pos.top = Math.round(ft);
-
-            positions[id] = pos;
-            savePositions();
-            applyPos(el, pos);
-
-            emit('maptool:moved', { id: id, position: pos });
         }
-
-        document.removeEventListener('mousemove', onMove);
-        document.removeEventListener('mouseup', onEnd);
-        document.removeEventListener('touchmove', onMove);
-        document.removeEventListener('touchend', onEnd);
-
-        drag = null;
     }
 
-    function updateBadge(el, id) {
-        var badge = el.querySelector('.ctrl-badge');
+    function updateBadge(element, id) {
+        if (!element) return;
+
+        const badge = element.querySelector('.ctrl-badge');
         if (!badge) return;
 
         if (isVisible(id)) {
@@ -616,118 +781,334 @@ body.drag-edit-mode #drag-mode-banner { display: flex; }
         }
     }
 
-    function enterEdit() {
-        editMode = true;
-        document.body.classList.add('drag-edit-mode');
-        discover();
+    function setVisible(id, show) {
+        visibility[id] = !!show;
+        saveVisibility();
 
-        elements.forEach(function (entry) {
-            var el = entry.el;
-            var id = entry.cfg.id;
+        const entry = elements.get(id);
 
-            el.dataset.ctrlId = id;
-            el.classList.add('draggable-control');
-            el.style.removeProperty('display');
+        if (entry) {
+            paintVisibility(entry.el, !!show);
+            updateBadge(entry.el, id);
+        }
 
-            if (!el.querySelector('.ctrl-badge')) {
-                var badge = document.createElement('span');
-                badge.className = 'ctrl-badge';
-                badge.addEventListener('mousedown', function (ev) { ev.stopPropagation(); });
-                badge.addEventListener('touchstart', function (ev) { ev.stopPropagation(); }, { passive: true });
-                badge.addEventListener('click', function (ev) {
-                    ev.preventDefault();
-                    ev.stopPropagation();
-                    setVisible(id, !isVisible(id));
-                });
-                el.appendChild(badge);
+        emit('maptool:visibility', {
+            id,
+            visible: !!show
+        });
+
+        refreshPanel();
+    }
+
+    function applyAllVisibility() {
+        elements.forEach((entry, id) => {
+            paintVisibility(entry.el, isVisible(id));
+        });
+    }
+
+    // --------------------------------------------------------
+    // DRAG / POSITION EDITING
+    // --------------------------------------------------------
+
+    function pointerPosition(event) {
+        const point =
+            event.touches && event.touches.length
+                ? event.touches[0]
+                : event.changedTouches && event.changedTouches.length
+                    ? event.changedTouches[0]
+                    : event;
+
+        return {
+            x: point.clientX,
+            y: point.clientY
+        };
+    }
+
+    function onStart(event) {
+        if (!editMode || drag) return;
+
+        const element = event.currentTarget;
+        const id = element.dataset.ctrlId;
+
+        if (!id) return;
+
+        if (
+            event.target &&
+            event.target.closest &&
+            event.target.closest('.ctrl-badge')
+        ) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        const point = pointerPosition(event);
+        const rect = element.getBoundingClientRect();
+
+        element.classList.add('is-dragging');
+
+        drag = {
+            id,
+            el: element,
+            offsetX: point.x - rect.left,
+            offsetY: point.y - rect.top,
+            moved: false
+        };
+
+        document.addEventListener('mousemove', onMove, { passive: false });
+        document.addEventListener('mouseup', onEnd);
+        document.addEventListener('touchmove', onMove, { passive: false });
+        document.addEventListener('touchend', onEnd);
+        document.addEventListener('touchcancel', onEnd);
+    }
+
+    function onMove(event) {
+        if (!drag) return;
+
+        event.preventDefault();
+
+        const point = pointerPosition(event);
+        const element = drag.el;
+        const rect = element.getBoundingClientRect();
+
+        const left = Math.max(
+            0,
+            Math.min(
+                point.x - drag.offsetX,
+                window.innerWidth - rect.width
+            )
+        );
+
+        const top = Math.max(
+            0,
+            Math.min(
+                point.y - drag.offsetY,
+                window.innerHeight - rect.height
+            )
+        );
+
+        if (
+            Math.abs(left - rect.left) > 1 ||
+            Math.abs(top - rect.top) > 1
+        ) {
+            drag.moved = true;
+        }
+
+        element.style.setProperty('top', top + 'px', 'important');
+        element.style.setProperty('left', left + 'px', 'important');
+        element.style.setProperty('right', 'auto', 'important');
+        element.style.setProperty('bottom', 'auto', 'important');
+    }
+
+    function onEnd() {
+        if (!drag) return;
+
+        const current = drag;
+        const element = current.el;
+
+        element.classList.remove('is-dragging');
+
+        if (current.moved) {
+            const rect = element.getBoundingClientRect();
+
+            const right = window.innerWidth - rect.right;
+            const bottom = window.innerHeight - rect.bottom;
+
+            const pos = {};
+
+            if (right < rect.left) {
+                pos.right = Math.round(right);
+            } else {
+                pos.left = Math.round(rect.left);
             }
 
-            updateBadge(el, id);
+            if (bottom < rect.top) {
+                pos.bottom = Math.round(bottom);
+            } else {
+                pos.top = Math.round(rect.top);
+            }
 
-            el.addEventListener('mousedown', onStart);
-            el.addEventListener('touchstart', onStart, { passive: false });
+            positions[current.id] = pos;
+            savePositions();
+            applyPos(element, pos);
+
+            emit('maptool:moved', {
+                id: current.id,
+                position: pos
+            });
+        }
+
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onEnd);
+        document.removeEventListener('touchmove', onMove);
+        document.removeEventListener('touchend', onEnd);
+        document.removeEventListener('touchcancel', onEnd);
+
+        drag = null;
+    }
+
+    function enterEdit() {
+        if (editMode) return;
+
+        editMode = true;
+        document.body.classList.add('drag-edit-mode');
+
+        discover();
+
+        elements.forEach(entry => {
+            const element = entry.el;
+            const id = entry.cfg.id;
+
+            element.dataset.ctrlId = id;
+            element.classList.add('draggable-control');
+
+            if (isVisible(id)) {
+                element.style.removeProperty('display');
+            }
+
+            if (!element.querySelector('.ctrl-badge')) {
+                const badge = document.createElement('span');
+
+                badge.className = 'ctrl-badge';
+                badge.addEventListener('mousedown', e => e.stopPropagation());
+                badge.addEventListener('touchstart', e => e.stopPropagation(), {
+                    passive: true
+                });
+
+                badge.addEventListener('click', event => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setVisible(id, !isVisible(id));
+                });
+
+                element.appendChild(badge);
+            }
+
+            updateBadge(element, id);
+
+            element.removeEventListener('mousedown', onStart);
+            element.removeEventListener('touchstart', onStart);
+
+            element.addEventListener('mousedown', onStart);
+            element.addEventListener('touchstart', onStart, {
+                passive: false
+            });
         });
 
         toggleBtn.classList.add('active');
         toggleBtn.textContent = '🔓';
+        toggleBtn.title = 'Finish positioning tools';
+
         emit('maptool:editmode', { active: true });
     }
 
     function exitEdit() {
+        if (!editMode) return;
+
         editMode = false;
         document.body.classList.remove('drag-edit-mode');
 
-        elements.forEach(function (entry) {
-            var el = entry.el;
-            el.removeEventListener('mousedown', onStart);
-            el.removeEventListener('touchstart', onStart);
-            el.classList.remove('draggable-control');
+        elements.forEach(entry => {
+            const element = entry.el;
 
-            var badge = el.querySelector('.ctrl-badge');
+            element.removeEventListener('mousedown', onStart);
+            element.removeEventListener('touchstart', onStart);
+            element.classList.remove('draggable-control', 'is-dragging');
+
+            const badge = element.querySelector('.ctrl-badge');
             if (badge) badge.remove();
+
+            delete element.dataset.ctrlId;
         });
+
+        if (drag) onEnd();
 
         applyAllVisibility();
 
         toggleBtn.classList.remove('active');
         toggleBtn.textContent = '⚙️';
+        toggleBtn.title = 'Tool Manager';
+
         emit('maptool:editmode', { active: false });
     }
 
-    function openPanel()  { panelOpen = true;  panel.classList.add('open'); refreshPanel(); }
-    function closePanel() { panelOpen = false; panel.classList.remove('open'); }
-    function togglePanel(){ panelOpen ? closePanel() : openPanel(); }
+    // --------------------------------------------------------
+    // MANAGER PANEL
+    // --------------------------------------------------------
+
+    function openPanel() {
+        panelOpen = true;
+        panel.classList.add('open');
+        refreshPanel();
+    }
+
+    function closePanel() {
+        panelOpen = false;
+        panel.classList.remove('open');
+    }
+
+    function togglePanel() {
+        if (panelOpen) closePanel();
+        else openPanel();
+    }
 
     function refreshPanel() {
-        var body = panel && panel.querySelector('.tm-body');
+        if (!panel) return;
+
+        const body = panel.querySelector('.tm-body');
         if (!body) return;
 
         body.innerHTML = '';
 
-        CONTROLS.forEach(function (cfg) {
-            var exists = elements.has(cfg.id);
-            var vis = isVisible(cfg.id);
+        CONTROLS.forEach(cfg => {
+            const exists = elements.has(cfg.id);
+            const visible = isVisible(cfg.id);
 
-            var row = document.createElement('div');
-            row.className = 'tm-tool-row' +
-                (vis ? '' : ' is-hidden') +
+            const row = document.createElement('div');
+
+            row.className =
+                'tm-tool-row' +
+                (visible ? '' : ' is-hidden') +
                 (exists ? '' : ' missing');
 
-            var sw = document.createElement('label');
-            sw.className = 'tm-switch';
+            const label = document.createElement('label');
+            label.className = 'tm-switch';
 
-            var inp = document.createElement('input');
-            inp.type = 'checkbox';
-            inp.checked = vis;
-            inp.disabled = !exists;
-            inp.addEventListener('change', function () {
-                setVisible(cfg.id, this.checked);
+            const input = document.createElement('input');
+            input.type = 'checkbox';
+            input.checked = visible;
+            input.disabled = !exists;
+            input.setAttribute('aria-label', 'Show or hide ' + cfg.name);
+
+            input.addEventListener('change', () => {
+                setVisible(cfg.id, input.checked);
             });
 
-            var track = document.createElement('span');
+            const track = document.createElement('span');
             track.className = 'tm-switch-track';
 
-            var thumb = document.createElement('span');
+            const thumb = document.createElement('span');
             thumb.className = 'tm-switch-thumb';
 
-            sw.appendChild(inp);
-            sw.appendChild(track);
-            sw.appendChild(thumb);
+            label.append(input, track, thumb);
 
-            var icon = document.createElement('span');
+            const icon = document.createElement('span');
             icon.className = 'tm-tool-icon';
             icon.textContent = cfg.icon || '•';
 
-            var name = document.createElement('span');
+            const name = document.createElement('span');
             name.className = 'tm-tool-name';
-            name.textContent = exists ? cfg.name : cfg.name + ' (not loaded)';
+            name.textContent = exists
+                ? cfg.name
+                : cfg.name + ' (not loaded)';
 
-            row.appendChild(sw);
-            row.appendChild(icon);
-            row.appendChild(name);
+            row.append(label, icon, name);
             body.appendChild(row);
         });
     }
+
+    // --------------------------------------------------------
+    // USER INTERFACE
+    // --------------------------------------------------------
 
     function buildUI() {
         toggleBtn = document.createElement('button');
@@ -735,160 +1116,232 @@ body.drag-edit-mode #drag-mode-banner { display: flex; }
         toggleBtn.type = 'button';
         toggleBtn.textContent = '⚙️';
         toggleBtn.title = 'Tool Manager';
-        toggleBtn.addEventListener('click', function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (editMode) { exitEdit(); closePanel(); }
-            else { discover(); togglePanel(); }
+        toggleBtn.setAttribute('aria-label', 'Open Tool Manager');
+
+        toggleBtn.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+
+            if (editMode) {
+                exitEdit();
+                closePanel();
+            } else {
+                discover();
+                togglePanel();
+            }
         });
+
         document.body.appendChild(toggleBtn);
 
         panel = document.createElement('div');
         panel.id = 'tool-manager-panel';
-        panel.innerHTML =
-            '<div class="tm-header">' +
-            '  <span>⚙️ Tool Manager</span>' +
-            '  <button class="tm-close" id="tm-close-btn" type="button">✕</button>' +
-            '</div>' +
-            '<div class="tm-body"></div>' +
-            '<div class="tm-footer">' +
-            '  <button class="tm-footer-btn tm-footer-btn--accent" id="tm-edit-btn" type="button">✋ Positions</button>' +
-            '  <button class="tm-footer-btn" id="tm-showall-btn" type="button">👁 All</button>' +
-            '  <button class="tm-footer-btn tm-footer-btn--danger" id="tm-reset-btn" type="button">↺ Reset</button>' +
-            '</div>';
+
+        panel.innerHTML = `
+            <div class="tm-header">
+                <span>⚙️ Tool Manager</span>
+                <button class="tm-close" id="tm-close-btn"
+                    type="button" aria-label="Close">✕</button>
+            </div>
+            <div class="tm-body"></div>
+            <div class="tm-footer">
+                <button class="tm-footer-btn tm-footer-btn--accent"
+                    id="tm-edit-btn" type="button">✋ Positions</button>
+                <button class="tm-footer-btn"
+                    id="tm-showall-btn" type="button">👁 All</button>
+                <button class="tm-footer-btn tm-footer-btn--danger"
+                    id="tm-reset-btn" type="button">↺ Reset</button>
+            </div>
+        `;
+
         document.body.appendChild(panel);
 
-        var banner = document.createElement('div');
+        const banner = document.createElement('div');
         banner.id = 'drag-mode-banner';
-        banner.innerHTML =
-            '<span class="banner-dot"></span>' +
-            'EDIT MODE — drag to move · ✕ hides · ✓ shows · 🔓 to finish';
+        banner.textContent =
+            'EDIT MODE — drag tools to move · ✕ hides · ✓ shows · 🔓 finishes';
         document.body.appendChild(banner);
 
         document.getElementById('tm-close-btn')
             .addEventListener('click', closePanel);
 
         document.getElementById('tm-edit-btn')
-            .addEventListener('click', function () { closePanel(); enterEdit(); });
+            .addEventListener('click', () => {
+                closePanel();
+                enterEdit();
+            });
 
         document.getElementById('tm-showall-btn')
-            .addEventListener('click', function () {
-                CONTROLS.forEach(function (c) { setVisible(c.id, true); });
+            .addEventListener('click', () => {
+                CONTROLS.forEach(cfg => setVisible(cfg.id, true));
             });
 
         document.getElementById('tm-reset-btn')
-            .addEventListener('click', function () {
-                if (!confirm('Reset all tool positions and visibility?')) return;
+            .addEventListener('click', () => {
+                if (!confirm('Reset all tool positions and visibility?')) {
+                    return;
+                }
 
                 positions = {};
                 visibility = {};
+
                 try {
                     localStorage.removeItem(POS_KEY);
                     localStorage.removeItem(VIS_KEY);
-                } catch (e) {}
+                } catch (error) {}
 
                 discover();
                 applyAllPositions();
                 applyAllVisibility();
 
-                elements.forEach(function (entry) {
+                elements.forEach(entry => {
                     updateBadge(entry.el, entry.cfg.id);
                 });
 
                 refreshPanel();
             });
 
-        panel.addEventListener('click', function (e) { e.stopPropagation(); });
+        panel.addEventListener('click', event => {
+            event.stopPropagation();
+        });
+    }
+
+    // --------------------------------------------------------
+    // REFRESH / MUTATION OBSERVER
+    // --------------------------------------------------------
+
+    function scheduleRefresh() {
+        clearTimeout(refreshTimer);
+
+        refreshTimer = setTimeout(() => {
+            discover();
+
+            if (!editMode) {
+                applyAllPositions();
+                applyAllVisibility();
+            }
+
+            if (panelOpen) refreshPanel();
+        }, 250);
     }
 
     function init() {
+        if (document.getElementById('toolbar-toggle')) return;
+
         injectCSS();
-        buildUI();
         loadState();
-
-        autoHarvestTools();
-
+        buildUI();
         discover();
         applyAllPositions();
         applyAllVisibility();
+        autoHarvestTools();
+
+        setTimeout(scheduleRefresh, 500);
+        setTimeout(scheduleRefresh, 1500);
+        setTimeout(scheduleRefresh, 3000);
+    }
+
+    function startObserver() {
+        if (!document.body || observer) return;
+
+        observer = new MutationObserver(() => {
+            if (!editMode) scheduleRefresh();
+        });
+
+        observer.observe(document.body, {
+            childList: true,
+            subtree: true
+        });
     }
 
     if (document.readyState === 'loading') {
-        document.addEventListener("DOMContentLoaded", function () { setTimeout(init, 250); });
+        document.addEventListener('DOMContentLoaded', () => {
+            setTimeout(init, 100);
+            startObserver();
+        }, { once: true });
     } else {
-        setTimeout(init, 250);
+        setTimeout(init, 100);
+        startObserver();
     }
 
-    var pending = null;
-    new MutationObserver(function () {
-        if (editMode) return;
-        clearTimeout(pending);
-        pending = setTimeout(function () {
-            discover();
-            applyAllPositions();
-            applyAllVisibility();
-            if (panelOpen) refreshPanel();
-        }, 200);
-    }).observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', () => {
+        elements.forEach(entry => {
+            const rect = entry.el.getBoundingClientRect();
 
-    window.addEventListener('resize', function () {
-        elements.forEach(function (entry) {
-            var el = entry.el;
-            var r = el.getBoundingClientRect();
-            var vw = window.innerWidth, vh = window.innerHeight;
-
-            if (r.right > vw || r.bottom > vh || r.left < 0 || r.top < 0) {
-                applyPos(el, getPos(entry.cfg));
+            if (
+                rect.right > window.innerWidth ||
+                rect.bottom > window.innerHeight ||
+                rect.left < 0 ||
+                rect.top < 0
+            ) {
+                applyPos(entry.el, getPos(entry.cfg));
             }
         });
     });
 
+    // --------------------------------------------------------
+    // PUBLIC API
+    // --------------------------------------------------------
+
     window.MapToolManager = {
-        register: function (cfg) {
+        register(cfg) {
             if (!cfg || !cfg.id) return;
-            
-            var existingIdx = -1;
-            for (var i = 0; i < CONTROLS.length; i++) {
-                if (CONTROLS[i].id === cfg.id) {
-                    existingIdx = i;
-                    break;
-                }
-            }
-            
-            if (existingIdx !== -1) {
-                CONTROLS[existingIdx].selector = cfg.selector;
-                CONTROLS[existingIdx].defaults = cfg.defaults;
-                if (cfg.icon) CONTROLS[existingIdx].icon = cfg.icon;
-                if (cfg.name) CONTROLS[existingIdx].name = cfg.name;
+
+            const index = CONTROLS.findIndex(item => item.id === cfg.id);
+
+            if (index >= 0) {
+                CONTROLS[index] = Object.assign({}, CONTROLS[index], cfg);
             } else {
                 CONTROLS.push(cfg);
             }
-            
-            discover();
-            applyAllPositions();
-            applyAllVisibility();
+
+            window.MapToolRegistry = CONTROLS;
+            scheduleRefresh();
+
             if (panelOpen) refreshPanel();
         },
-        openPanel: openPanel,
-        closePanel: closePanel,
+
+        openPanel,
+        closePanel,
+
         enterEditMode: enterEdit,
         exitEditMode: exitEdit,
-        showTool: function (id) { setVisible(id, true); },
-        hideTool: function (id) { setVisible(id, false); },
-        isVisible: isVisible,
-        getPositions: function () { return JSON.parse(JSON.stringify(positions)); },
-        setPosition: function (id, pos) {
+
+        showTool(id) {
+            setVisible(id, true);
+        },
+
+        hideTool(id) {
+            setVisible(id, false);
+        },
+
+        isVisible,
+
+        getPositions() {
+            return JSON.parse(JSON.stringify(positions));
+        },
+
+        setPosition(id, pos) {
             positions[id] = pos;
             savePositions();
-            var e = elements.get(id);
-            if (e) { applyPos(e.el, pos); emit('maptool:moved', { id: id, position: pos }); }
+
+            const entry = elements.get(id);
+
+            if (entry) {
+                applyPos(entry.el, pos);
+                emit('maptool:moved', { id, position: pos });
+            }
         },
-        refresh: function () {
+
+        refresh() {
             discover();
             applyAllPositions();
             applyAllVisibility();
+
             if (panelOpen) refreshPanel();
         }
     };
 
+    document.dispatchEvent(new CustomEvent('maptool:manager-ready'));
+
+    console.log('[Map Tool Manager] v3.8 initialized');
 })();
