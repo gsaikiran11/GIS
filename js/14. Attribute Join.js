@@ -533,7 +533,7 @@
         const button = document.createElement("button");
         button.id = BUTTON_ID;
         button.type = "button";
-        button.textContent = "🔗 Join Attributes";
+        button.textContent = "🔗";
 
         button.style.cssText = `
             position:fixed;left:12px;bottom:90px;z-index:18400;
