@@ -1,4 +1,3 @@
-
 /* ============================================================
    MAP TOOL MANAGER v3.8
    Web Map Survey — QGIS2Web / OpenLayers
