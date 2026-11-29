@@ -780,7 +780,10 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
 
         // Close popup
         if (typeof window.closeFeaturePopup === "function") window.closeFeaturePopup();
-        else { var p = document.getElementById("feature-info-popup"); if (p) p.style.display = "none"; }
+        else {
+            var popup = document.getElementById("feature-info-popup");
+            if (popup) popup.classList.remove("show");
+        }
 
         clearGraphics();
         updateStatus("📐 Measuring — click points on the map.");
