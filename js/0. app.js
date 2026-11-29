@@ -2906,6 +2906,15 @@ let vectorLayers = [];
         var serverFiles = host.endsWith("github.io")
             ? await getGitHubLayerFiles()
             : await getLocalLayerFiles();
+        if (host.endsWith("github.io") &&
+            !serverFiles.some(function (file) {
+                return file.name === "AP_Cadastrals.pmtiles";
+            })) {
+            serverFiles.push({
+                name: "APSAC_AP_Cadastrals.pmtiles",
+                url: "https://mute-salad-1d3b.gsaikiran11.workers.dev/"
+            });
+        }
         for (var file of serverFiles) {
             try {
                 await loadSupportedLayer(
