@@ -20,7 +20,7 @@
     // ----------------------------------------------------------
     // CONFIGURATION
     // ----------------------------------------------------------
-    var API_URL         = 'https://bhunaksha-ap-proxy.gsaikiran11.workers.dev/';
+    var API_URL         = 'https://adangal-fetching.gsaikiran11.workers.dev/';
     var TOOL_ID         = 'bhunaksha-compact-tool';
     var STYLE_ID        = 'bhunaksha-compact-style';
     var DB_NAME         = 'AdangalCacheDB';
@@ -93,6 +93,13 @@
     }
     #${TOOL_ID} .bn-heading { font-size:15px; font-weight:700; line-height:1.3; }
     #${TOOL_ID} .bn-subheading { font-size:11px; opacity:.9; margin-top:3px; }
+    #${TOOL_ID} .bn-refresh {
+        flex-shrink:0; width:32px; height:32px; padding:0; margin-left:auto;
+        border:0; border-radius:8px; color:#fff; background:rgba(255,255,255,.17);
+        font-size:19px; line-height:1; cursor:pointer;
+    }
+    #${TOOL_ID} .bn-refresh:hover:not(:disabled), #${TOOL_ID} .bn-close:hover { background:rgba(255,255,255,.28); }
+    #${TOOL_ID} .bn-refresh:disabled { opacity:.55; cursor:wait; }
     #${TOOL_ID} .bn-close {
         flex-shrink:0; width:32px; height:32px; border:0; border-radius:8px;
         color:#fff; background:rgba(255,255,255,.17); font-size:21px; cursor:pointer;
@@ -297,6 +304,8 @@
                     <div class="bn-heading">Adangal</div>
                     <div class="bn-subheading">Land parcel cache &amp; lookup</div>
                 </div>
+                <button type="button" class="bn-refresh" title="Refresh cached data in View"
+                        aria-label="Refresh cached data in View">↻</button>
                 <button type="button" class="bn-close" aria-label="Close" title="Close">×</button>
             </div>
 
@@ -427,6 +436,7 @@
 
     var openButton = $('.bn-open');
     var panel      = $('.bn-panel');
+    var refreshButton = $('.bn-refresh');
     var closeButton= $('.bn-close');
 
     // ----------------------------------------------------------
@@ -467,6 +477,7 @@
         panel.classList.contains('bn-visible') ? closePanel() : openPanel();
     });
     closeButton.addEventListener('click', closePanel);
+    refreshButton.addEventListener('click', refreshCachedView);
 
     $$('.bn-tab').forEach(function (btn) {
         btn.addEventListener('click', function () {
@@ -1136,6 +1147,41 @@
             setStatus('view','Found ' + matches.length + ' cached record(s) matching all ' + conditions.length + ' condition(s).','success');
         } catch (e) { setStatus('view','Error: ' + (e.message || e),'error'); }
     });
+
+    async function refreshCachedView() {
+        refreshButton.disabled = true;
+        var viewTab = $('.bn-tab[data-tab="view"]');
+        if (viewTab) viewTab.click();
+        clearStatus('view');
+        viewResult.classList.remove('bn-result-visible');
+        try {
+            var records = await dbGetAll();
+            await refreshSearchFields(records);
+            await refreshDbInfo();
+            var conditions = readSearchConditions();
+            if (conditions.length) {
+                var matches = records.filter(function (record) {
+                    return conditions.every(function (condition) {
+                        return matchesAllAttributes(record, condition.value, condition.field);
+                    });
+                });
+                if (matches.length) {
+                    renderDetails(matches);
+                    setStatus('view','Cache refreshed. Showing ' + matches.length + ' matching record(s).','success');
+                } else {
+                    setStatus('view','Cache refreshed, but no records matched the current search conditions.','warn');
+                }
+            } else if (records.length) {
+                setStatus('view','Cache refreshed. ' + records.length + ' record(s) are available. Enter a search condition to view parcel details.','success');
+            } else {
+                setStatus('view','The cache is empty. Use the Cache tab to load village data.','info');
+            }
+        } catch (e) {
+            setStatus('view','Could not refresh cached data: ' + (e.message || e),'error');
+        } finally {
+            refreshButton.disabled = false;
+        }
+    }
 
     addConditionRow('lpmNo');
     refreshSearchFields();
