@@ -807,8 +807,17 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
 '      <span>📍 Point Markers</span><span class="dse-sec-caret">▶</span>' +
 '    </div>' +
 '    <div class="dse-sec-body">' +
+'      <label>Marker shape</label>' +
+'      <select id="dse-point-shape">' +
+'        <option value="circle">Circle</option>' +
+'        <option value="square">Square</option>' +
+'        <option value="triangle">Triangle</option>' +
+'        <option value="diamond">Diamond</option>' +
+'        <option value="star">Star</option>' +
+'      </select>' +
 '      <label>Marker radius (px)</label>' +
-'      <input type="number" id="dse-point-radius" min="1" max="30" step="1" value="6">' +
+'      <input type="number" id="dse-point-radius" min="0" max="30" step="1" value="6">' +
+'      <div class="dse-hint">Set radius to 0 to hide point markers.</div>' +
 '      <div class="dse-hint">Point and MultiPoint features use the fill and border colors above.</div>' +
 '    </div>' +
 '  </div>' +
@@ -905,6 +914,7 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
         el.fillOpacityVal= document.getElementById("dse-fill-opacity-val");
         el.strokeColor   = document.getElementById("dse-stroke-color");
         el.strokeWidth   = document.getElementById("dse-stroke-width");
+        el.pointShape    = document.getElementById("dse-point-shape");
         el.pointRadius   = document.getElementById("dse-point-radius");
         el.catField      = document.getElementById("dse-cat-field");
         el.catList       = document.getElementById("dse-cat-list");
@@ -1105,6 +1115,12 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
     /* ========================================================
        14. STYLE CONFIG & APPLY
        ======================================================== */
+    function normalizePointRadius(value, fallback) {
+        var radius = value === "" || value === null || value === undefined ? NaN : Number(value);
+        if (!isFinite(radius)) radius = fallback === undefined ? 6 : fallback;
+        return Math.max(0, Math.min(30, radius));
+    }
+
     function getCurrentStyleConfig() {
         var config = {
             styleType: el.styleType.value,
@@ -1112,7 +1128,8 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
             fillOpacity: parseFloat(el.fillOpacity.value),
             strokeColor: el.strokeColor.value,
             strokeWidth: parseFloat(el.strokeWidth.value),
-            pointRadius: Math.max(1, Math.min(30, parseFloat(el.pointRadius.value) || 6)),
+            pointShape: el.pointShape.value || "circle",
+            pointRadius: normalizePointRadius(el.pointRadius.value, 6),
             categoryField: el.catField.value,
             categoryColors: {},
             labelEnabled: el.labelEnabled.checked,
@@ -1292,18 +1309,73 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
     function createFeatureStyles(feature, config, fillColor) {
         var markerFill = new ol.style.Fill({ color: hexToRgba(fillColor, config.fillOpacity) });
         var markerStroke = new ol.style.Stroke({ color: config.strokeColor, width: config.strokeWidth });
+        var markerRadius = normalizePointRadius(config.pointRadius, 6);
+        var markerShape = config.pointShape || "circle";
+        var markerImage = null;
+        if (markerRadius > 0) {
+            if (markerShape === "circle") {
+                markerImage = new ol.style.Circle({ radius: markerRadius, fill: markerFill, stroke: markerStroke });
+            } else {
+                var regularShapeOptions = {
+                    points: markerShape === "triangle" ? 3 : markerShape === "star" ? 5 : 4,
+                    radius: markerRadius,
+                    fill: markerFill,
+                    stroke: markerStroke
+                };
+                if (markerShape === "star") regularShapeOptions.radius2 = markerRadius * 0.48;
+                if (markerShape === "square") regularShapeOptions.angle = Math.PI / 4;
+                markerImage = new ol.style.RegularShape(regularShapeOptions);
+            }
+        }
         var styles = [new ol.style.Style({
             fill: markerFill,
             stroke: markerStroke,
-            image: new ol.style.Circle({
-                radius: Math.max(1, Math.min(30, Number(config.pointRadius) || 6)),
-                fill: markerFill,
-                stroke: markerStroke
-            })
+            image: markerImage
         })];
         var labelStyle = createLabelStyle(feature, config);
         if (labelStyle) styles.push(labelStyle);
         return styles;
+    }
+
+    function createMapLibreMarkerImage(shape) {
+        var size = 64, center = size / 2, radius = 18;
+        var canvas = document.createElement("canvas");
+        canvas.width = canvas.height = size;
+        var context = canvas.getContext("2d");
+        context.fillStyle = "#ffffff";
+        context.beginPath();
+
+        if (shape === "square") {
+            context.rect(center - radius, center - radius, radius * 2, radius * 2);
+        } else if (shape === "triangle") {
+            context.moveTo(center, center - radius);
+            context.lineTo(center + radius, center + radius * 0.8);
+            context.lineTo(center - radius, center + radius * 0.8);
+            context.closePath();
+        } else if (shape === "diamond") {
+            context.moveTo(center, center - radius);
+            context.lineTo(center + radius, center);
+            context.lineTo(center, center + radius);
+            context.lineTo(center - radius, center);
+            context.closePath();
+        } else {
+            var points = shape === "star" ? 10 : 32;
+            for (var i = 0; i < points; i++) {
+                var angle = -Math.PI / 2 + (i * Math.PI * 2) / points;
+                var pointRadius = shape === "star" && i % 2 ? radius * 0.48 : radius;
+                var x = center + Math.cos(angle) * pointRadius;
+                var y = center + Math.sin(angle) * pointRadius;
+                if (i === 0) context.moveTo(x, y); else context.lineTo(x, y);
+            }
+            context.closePath();
+        }
+
+        context.fill();
+        return {
+            width: size,
+            height: size,
+            data: context.getImageData(0, 0, size, size).data
+        };
     }
 
     function createSingleStyle(config) {
@@ -1468,23 +1540,65 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
                 glMap.setPaintProperty(lineId, "line-color", config.strokeColor || "#000000");
                 glMap.setPaintProperty(lineId, "line-width", config.strokeWidth == null ? 1 : config.strokeWidth);
 
-                // Vector-tile fill layers don't draw point geometries. Keep a
-                // matching circle layer so PMTiles Point and MultiPoint features
-                // use the same color and border controls as OpenLayers layers.
-                if (!glMap.getLayer(pointId)) {
-                    glMap.addLayer({
-                        id: pointId,
-                        type: "circle",
-                        source: layer.get("pmtilesMapLibreSource") || "cadastral",
-                        "source-layer": glSourceLayer
-                    });
+                // Point overlays are style layers in the browser; they do not
+                // add or modify anything in the PMTiles archive/server.
+                // Remove the overlay entirely at radius 0 so its stroke cannot
+                // leave a one-pixel dot behind.
+                var markerRadius = normalizePointRadius(config.pointRadius, 6);
+                var markerShape = ["circle", "square", "triangle", "diamond", "star"].indexOf(config.pointShape) >= 0
+                    ? config.pointShape : "circle";
+                var desiredPointLayerType = markerShape === "circle" ? "circle" : "symbol";
+                var existingPointLayer = glMap.getLayer(pointId);
+
+                if (markerRadius === 0) {
+                    if (existingPointLayer) glMap.removeLayer(pointId);
+                } else {
+                    var markerImageId = desiredPointLayerType === "symbol"
+                        ? pointId + "-icon-" + markerShape : null;
+                    if (markerImageId && !glMap.hasImage(markerImageId)) {
+                        glMap.addImage(markerImageId, createMapLibreMarkerImage(markerShape), { sdf: true });
+                    }
+                    if (existingPointLayer && existingPointLayer.type !== desiredPointLayerType) {
+                        glMap.removeLayer(pointId);
+                        existingPointLayer = null;
+                    }
+
+                    if (!existingPointLayer) {
+                        var pointLayerDefinition = {
+                            id: pointId,
+                            type: desiredPointLayerType,
+                            source: layer.get("pmtilesMapLibreSource") || "cadastral",
+                            "source-layer": glSourceLayer
+                        };
+                        if (desiredPointLayerType === "symbol") {
+                            pointLayerDefinition.filter = ["==", "$type", "Point"];
+                            pointLayerDefinition.layout = {
+                                "icon-image": markerImageId,
+                                "icon-size": 1,
+                                "icon-allow-overlap": true,
+                                "icon-ignore-placement": true
+                            };
+                        }
+                        glMap.addLayer(pointLayerDefinition);
+                    }
+
+                    if (desiredPointLayerType === "circle") {
+                        glMap.setPaintProperty(pointId, "circle-color", fillColor);
+                        glMap.setPaintProperty(pointId, "circle-opacity", config.fillOpacity == null ? 0.45 : config.fillOpacity);
+                        glMap.setPaintProperty(pointId, "circle-radius", markerRadius);
+                        glMap.setPaintProperty(pointId, "circle-stroke-color", config.strokeColor || "#000000");
+                        glMap.setPaintProperty(pointId, "circle-stroke-width", config.strokeWidth == null ? 1 : config.strokeWidth);
+                    } else {
+                        glMap.setLayoutProperty(pointId, "icon-image", markerImageId);
+                        glMap.setLayoutProperty(pointId, "icon-size", markerRadius / 18);
+                        glMap.setPaintProperty(pointId, "icon-color", fillColor);
+                        glMap.setPaintProperty(pointId, "icon-opacity", config.fillOpacity == null ? 0.45 : config.fillOpacity);
+                        glMap.setPaintProperty(pointId, "icon-halo-color", config.strokeColor || "#000000");
+                        glMap.setPaintProperty(pointId, "icon-halo-width", config.strokeWidth == null ? 1 : config.strokeWidth);
+                        glMap.setPaintProperty(pointId, "icon-halo-blur", 0);
+                    }
+                    glMap.setLayoutProperty(pointId, "visibility", layer.getVisible() ? "visible" : "none");
                 }
-                glMap.setPaintProperty(pointId, "circle-color", fillColor);
-                glMap.setPaintProperty(pointId, "circle-opacity", config.fillOpacity == null ? 0.45 : config.fillOpacity);
-                glMap.setPaintProperty(pointId, "circle-radius", Math.max(1, Math.min(30, Number(config.pointRadius) || 6)));
-                glMap.setPaintProperty(pointId, "circle-stroke-color", config.strokeColor || "#000000");
-                glMap.setPaintProperty(pointId, "circle-stroke-width", config.strokeWidth == null ? 1 : config.strokeWidth);
-                glMap.setLayoutProperty(pointId, "visibility", layer.getVisible() ? "visible" : "none");
 
                 var labelId = glFillId + "-labels";
                 var visibleLabelId = glFillId + "-visible-labels";
@@ -1633,6 +1747,7 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
         el.fillOpacity.value = "0.45";
         el.strokeColor.value = "#000000";
         el.strokeWidth.value = "1";
+        el.pointShape.value = "circle";
         el.pointRadius.value = "6";
         el.labelEnabled.checked = false;
         el.labelColor.value = "#000000";
@@ -1675,7 +1790,8 @@ body.drag-edit-mode #' + CONFIG.buttonId + ':hover,\
             }
             if (config.strokeColor) el.strokeColor.value = config.strokeColor;
             if (config.strokeWidth !== undefined) el.strokeWidth.value = config.strokeWidth;
-            if (config.pointRadius !== undefined) el.pointRadius.value = Math.max(1, Math.min(30, Number(config.pointRadius) || 6));
+            if (config.pointShape) el.pointShape.value = config.pointShape;
+            if (config.pointRadius !== undefined) el.pointRadius.value = normalizePointRadius(config.pointRadius, 6);
             if (config.categoryField) el.catField.value = config.categoryField;
             if (config.labelEnabled !== undefined) el.labelEnabled.checked = config.labelEnabled;
             if (config.labelField) el.labelField.value = config.labelField;
