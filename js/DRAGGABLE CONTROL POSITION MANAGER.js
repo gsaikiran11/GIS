@@ -1672,7 +1672,9 @@ body.drag-edit-mode #drag-mode-banner {
             event.target.closest('.ctrl-badge')
         ) return;
 
-        event.preventDefault();
+        if (event.type !== 'touchstart' || id !== 'tool-manager') {
+            event.preventDefault();
+        }
         event.stopPropagation();
 
         const point = pointerPosition(event);
