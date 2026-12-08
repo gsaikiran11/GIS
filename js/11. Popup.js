@@ -318,7 +318,8 @@
     }
 
     map.on('singleclick', function (evt) {
-        if (window.stage14MeasureActive ||
+        if (window.topologyErrorToolActive ||
+            window.stage14MeasureActive ||
             window.parcelSubdivisionToolActive ||
             window.msdDivisionActive) return;
 
