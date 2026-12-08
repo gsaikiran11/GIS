@@ -3,6 +3,7 @@
 
     if (window.__WMS_TOPOLOGY_ERROR_TOOL__) return;
     window.__WMS_TOPOLOGY_ERROR_TOOL__ = true;
+    window.topologyErrorToolActive = false;
 
     var CONFIG = {
         id: "topology-error-tool",
@@ -40,13 +41,12 @@
     var button = null;
     var panel = null;
     var layerSelect = null;
-    var boundarySelect = null;
     var thresholdInput = null;
     var toleranceInput = null;
     var statusEl = null;
     var resultsEl = null;
     var countEl = null;
-    var cleanButton = null;
+    var removeAllErrorsButton = null;
     var downloadButton = null;
     var undoPanelButton = null;
     var progressEl = null;
@@ -66,7 +66,6 @@
     var gapExpansionFeature = null;
     var vectorLayers = [];
     var currentLayer = null;
-    var currentBoundary = null;
     var errors = [];
     var selectedError = null;
     var advanceAfterAnalysis = false;
@@ -74,6 +73,9 @@
     var committedUndo = [];
     var highlightLayer = null;
     var highlightSource = null;
+    var vertexGuideLayer = null;
+    var vertexGuideSource = null;
+    var vertexDeleteMode = false;
     var editSession = null;
     var selectionInteraction = null;
     var modeInteractions = [];
@@ -84,6 +86,24 @@
     var busy = false;
     var originalLayerVisibility = null;
     var savedCorrectionLayer = null;
+    var popupStateObserver = null;
+
+    function syncPopupBlocking() {
+        var active = [panel, actionBar, suggestionBar, editorBar].some(function (element) {
+            return element && element.classList.contains("open");
+        });
+        window.topologyErrorToolActive = active;
+        if (active && typeof window.closeFeaturePopup === "function") window.closeFeaturePopup();
+    }
+
+    function observePopupBlocking() {
+        if (popupStateObserver) return;
+        popupStateObserver = new MutationObserver(syncPopupBlocking);
+        [panel, actionBar, suggestionBar, editorBar].forEach(function (element) {
+            if (element) popupStateObserver.observe(element, { attributes: true, attributeFilter: ["class"] });
+        });
+        syncPopupBlocking();
+    }
 
     function getMap() {
         if (mapRef) return mapRef;
@@ -153,18 +173,17 @@
         var map = getMap();
         vectorLayers = [];
         if (map) collectVectorLayers(map, vectorLayers);
-        fillSelect(layerSelect, vectorLayers, false);
-        fillSelect(boundarySelect, vectorLayers, true);
+        fillSelect(layerSelect, vectorLayers);
         if (vectorLayers.length && layerSelect.value === "") layerSelect.value = "0";
         updateSelectedLayers();
     }
 
-    function fillSelect(select, layers, allowNone) {
+    function fillSelect(select, layers) {
         var previous = select.value;
         select.innerHTML = "";
         var first = document.createElement("option");
-        first.value = allowNone ? "" : "-1";
-        first.textContent = allowNone ? "No boundary (gap checks off)" : "Select vector layer";
+        first.value = "-1";
+        first.textContent = "Select vector layer";
         select.appendChild(first);
         layers.forEach(function (layer, index) {
             var option = document.createElement("option");
@@ -178,10 +197,6 @@
 
     function updateSelectedLayers() {
         currentLayer = layerSelect && Number(layerSelect.value) >= 0 ? vectorLayers[Number(layerSelect.value)] : null;
-        currentBoundary = boundarySelect && boundarySelect.value !== ""
-            ? vectorLayers[Number(boundarySelect.value)]
-            : null;
-        if (cleanButton) cleanButton.disabled = true;
     }
 
     function isErrorTypeChecked(type) {
@@ -231,7 +246,7 @@
     }
 
     function activeProgressContext() {
-        return [objectIdentity(currentLayer), objectIdentity(currentBoundary),
+        return [objectIdentity(currentLayer),
             typeCheckboxes.filter(function (checkbox) { return checkbox.checked; }).map(function (checkbox) { return checkbox.value; }).sort().join(","),
             thresholdInput && thresholdInput.value, toleranceInput && toleranceInput.value].join("|");
     }
@@ -270,10 +285,10 @@
     }
 
     function updateAutoButtonVisibility() {
-        if (!cleanButton) return;
-        var relevantTypesSelected = isErrorTypeChecked("sliver") || isErrorTypeChecked("dangle");
-        cleanButton.style.display = relevantTypesSelected ? "" : "none";
-        cleanButton.disabled = !relevantTypesSelected || !errors.length;
+        if (removeAllErrorsButton) {
+            removeAllErrorsButton.style.display = errors.length ? "" : "none";
+            removeAllErrorsButton.disabled = !errors.length;
+        }
     }
 
     function injectCSS() {
@@ -288,15 +303,14 @@
 #${CONFIG.panelId} *{box-sizing:border-box}
 .wte-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:linear-gradient(135deg,#7c2d12,#c2410c);color:#fff;flex-shrink:0}
 .wte-title{font-size:14px;font-weight:700}.wte-sub{font-size:10px;opacity:.85}
-.wte-body{padding:10px;overflow:auto;min-height:0}
-.wte-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.wte-check-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;padding:8px;border:1px solid var(--ui-border,#d7dce3);border-radius:6px}
-.wte-check-grid label{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ui-text,#1d2430);font-weight:500}
-.wte-field .wte-check-grid label{font-size:11px;color:var(--ui-text,#1d2430);font-weight:500}
-.wte-check-grid input{width:auto;min-height:auto;margin:0;padding:0;border:0;accent-color:var(--ui-accent,#1f6feb)}
-.wte-check-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;padding:8px;border:1px solid var(--ui-border,#d7dce3);border-radius:6px}
-.wte-check-grid label{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ui-text,#1d2430);font-weight:500}
-.wte-check-grid input{margin:0;accent-color:var(--ui-accent,#1f6feb)}
+.wte-body{padding:12px;overflow:auto;min-height:0}
+.wte-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.wte-check-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;border:1px solid var(--ui-border,#d7dce3);border-radius:8px;background:var(--ui-bg-subtle,#f8fafc)}
+.wte-check-grid label{display:flex;align-items:center;gap:7px;min-height:30px;padding:5px 7px;border:1px solid transparent;border-radius:6px;background:var(--ui-bg,#fff);color:var(--ui-text,#1d2430);font-size:11px;font-weight:500;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.wte-check-grid label:hover{border-color:var(--ui-border,#d7dce3);background:var(--ui-bg-hover,#eef1f5)}
+.wte-check-grid label:has(input:checked){border-color:color-mix(in srgb,var(--ui-accent,#1f6feb) 28%,transparent);background:color-mix(in srgb,var(--ui-accent,#1f6feb) 8%,var(--ui-bg,#fff));color:var(--ui-accent,#1f6feb)}
+.wte-check-grid input[type=checkbox]{appearance:auto;width:14px;height:14px;min-width:14px;min-height:14px;margin:0;padding:0;border:0;accent-color:var(--ui-accent,#1f6feb);cursor:pointer}
+.wte-check-grid input[type=checkbox]:focus-visible{outline:2px solid var(--ui-accent,#1f6feb);outline-offset:2px}
 .wte-field{display:flex;flex-direction:column;gap:4px;min-width:0}.wte-field.wide{grid-column:1/-1}
 .wte-field label{font-size:10px;font-weight:700;color:var(--ui-text-muted,#687386)}
 .wte-field select,.wte-field input{width:100%;min-height:34px;padding:6px 8px;border:1px solid var(--ui-border,#d7dce3);border-radius:6px;background:var(--ui-bg,#fff);color:var(--ui-text,#1d2430);font:inherit}
@@ -305,6 +319,11 @@
 .wte-icon.wte-download-button{width:auto;padding:0 11px}
 .wte-download-button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .wte-choice{min-width:150px;max-width:min(280px,60vw);min-height:34px;padding:5px 8px;border:1px solid var(--ui-border,#d7dce3);border-radius:6px;background:var(--ui-bg,#fff);color:var(--ui-text,#1d2430);font:inherit}
+.wte-crs-backdrop{position:fixed;inset:0;z-index:60000;display:grid;place-items:center;padding:16px;background:rgba(15,23,42,.48)}
+.wte-crs-dialog{width:min(380px,100%);padding:18px;border:1px solid var(--ui-border,#d7dce3);border-radius:10px;background:var(--ui-bg,#fff);color:var(--ui-text,#1d2430);box-shadow:0 12px 36px rgba(0,0,0,.3);font:13px/1.4 system-ui,sans-serif}
+.wte-crs-dialog h3{margin:0 0 6px;font-size:16px}.wte-crs-dialog p{margin:0 0 12px;color:var(--ui-text-muted,#687386)}
+.wte-crs-dialog select{box-sizing:border-box;width:100%;min-height:38px;padding:7px;border:1px solid var(--ui-border,#d7dce3);border-radius:6px;background:var(--ui-bg,#fff);color:var(--ui-text,#1d2430);font:inherit}
+.wte-crs-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}.wte-crs-actions button{min-height:34px;padding:6px 12px;border:1px solid var(--ui-border,#d7dce3);border-radius:6px;background:var(--ui-bg,#fff);color:var(--ui-text,#1d2430);font:inherit;font-weight:600;cursor:pointer}.wte-crs-actions button.primary{background:var(--ui-accent,#1f6feb);border-color:var(--ui-accent,#1f6feb);color:#fff}
 .wte-map-prompt{max-width:min(340px,55vw);padding:5px 8px;border-radius:6px;background:var(--ui-bg-subtle,#f5f7fa);font-size:11px}
 .wte-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 36px;width:36px;height:36px;padding:0;border:1px solid var(--ui-border,#d7dce3);border-radius:7px;background:var(--ui-bg,#fff);color:var(--ui-text,#1d2430);cursor:pointer}
 .wte-icon svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -350,7 +369,6 @@
           <div class="wte-body">
             <div class="wte-fields">
               <div class="wte-field wide"><label for="wte-layer">Vector layer</label><select id="wte-layer"></select></div>
-              <div class="wte-field wide"><label for="wte-boundary">Coverage boundary for gap checks</label><select id="wte-boundary"></select></div>
               <div class="wte-field wide"><label>Types of errors to check</label><div class="wte-check-grid" id="wte-error-types">
                 <label><input type="checkbox" value="gap"> Gaps</label>
                 <label><input type="checkbox" value="overlap"> Overlaps</label>
@@ -398,21 +416,22 @@
         document.body.appendChild(suggestionBar);
 
         layerSelect = panel.querySelector("#wte-layer");
-        boundarySelect = panel.querySelector("#wte-boundary");
         thresholdInput = panel.querySelector("#wte-threshold");
         toleranceInput = panel.querySelector("#wte-tolerance");
         thresholdField = panel.querySelector("#wte-threshold-field");
         toleranceField = panel.querySelector("#wte-tolerance-field");
         typeCheckboxes = Array.from(panel.querySelectorAll("#wte-error-types input[type=checkbox]"));
+        var multipartCheckbox = typeCheckboxes.find(function (checkbox) { return checkbox.value === "multipart"; });
+        if (multipartCheckbox) multipartCheckbox.checked = true;
         var units = getUnitsLabel();
         panel.querySelector("#wte-area-unit").textContent = units.area;
         panel.querySelector("#wte-distance-unit").textContent = units.distance;
         statusEl = panel.querySelector(".wte-status");
         resultsEl = panel.querySelector(".wte-list");
         countEl = panel.querySelector(".wte-count");
-        cleanButton = createButton("clean", "Automatically correct the selected errors using safe defaults", "wte-icon wte-primary wte-download-button");
-        cleanButton.appendChild(document.createTextNode("Auto-correct selected errors"));
-        cleanButton.style.display = "none";
+        removeAllErrorsButton = createButton("clean", "Automatically resolve all detected errors using safe defaults", "wte-icon wte-primary wte-download-button");
+        removeAllErrorsButton.appendChild(document.createTextNode("Remove all errors automatically"));
+        removeAllErrorsButton.style.display = "none";
         var analyzeButton = createButton("analyze", "Analyze selected layer", "wte-icon wte-primary");
         var refreshButton = createButton("undo", "Refresh layer list");
         undoPanelButton = createButton("undo", "Undo the last saved correction");
@@ -420,13 +439,9 @@
         downloadButton = createButton("save", "Download the latest saved corrections", "wte-icon wte-download-button");
         downloadButton.appendChild(document.createTextNode("Download corrected layer"));
         downloadButton.disabled = true;
-        panel.querySelector("#wte-main-actions").append(analyzeButton, cleanButton, refreshButton, undoPanelButton, downloadButton);
+        panel.querySelector("#wte-main-actions").append(analyzeButton, removeAllErrorsButton, refreshButton, undoPanelButton, downloadButton);
         button.addEventListener("click", togglePanel);
         layerSelect.addEventListener("change", function () {
-            updateSelectedLayers();
-            clearResults();
-        });
-        boundarySelect.addEventListener("change", function () {
             updateSelectedLayers();
             clearResults();
         });
@@ -440,11 +455,11 @@
             });
         });
         analyzeButton.addEventListener("click", analyzeLayer);
-        cleanButton.addEventListener("click", autoCorrectSelectedErrors);
+        removeAllErrorsButton.addEventListener("click", function () { autoCorrectSelectedErrors(true); });
         refreshButton.addEventListener("click", refreshLayerChoices);
         undoPanelButton.addEventListener("click", undoLastCommittedCorrection);
         downloadButton.addEventListener("click", function () {
-            if (savedCorrectionLayer) downloadCorrectedLayer(savedCorrectionLayer);
+            if (savedCorrectionLayer) showCrsDialog(savedCorrectionLayer);
         });
         previousIssueButton.addEventListener("click", function () { navigateIssue(-1); });
         nextIssueButton.addEventListener("click", function () { navigateIssue(1); });
@@ -474,6 +489,7 @@
         window.addEventListener("resize", positionPanel);
         refreshLayerChoices();
         updateThresholdVisibility();
+        observePopupBlocking();
     }
 
     function setStatus(message) {
@@ -534,7 +550,6 @@
         analysisCurrent = false;
         resultsEl.innerHTML = "";
         countEl.textContent = "";
-        cleanButton.disabled = true;
         updateAutoButtonVisibility();
         if (progressEl) progressEl.textContent = completedCount + " corrected | analysis needed";
         updateReviewControls();
@@ -588,6 +603,14 @@
 
     function isLineType(type) {
         return type === "LineString" || type === "MultiLineString";
+    }
+
+    function multiGeometryPartCount(geometry, type) {
+        if (!geometry || type.indexOf("Multi") !== 0) return 0;
+        var coordinates = geometry.getCoordinates && geometry.getCoordinates();
+        if (Array.isArray(coordinates)) return coordinates.length;
+        var parts = geometry.getGeometries && geometry.getGeometries();
+        return Array.isArray(parts) ? parts.length : 0;
     }
 
     function fromOlGeometry(geometry, reader) {
@@ -656,8 +679,7 @@
                 return Number(a.getId()) - Number(b.getId());
             });
         }
-        var canCheckEmptyCoverage = isErrorTypeChecked("gap") && currentBoundary && currentBoundary !== currentLayer;
-        if (!sourceFeatures.length && !canCheckEmptyCoverage) {
+        if (!sourceFeatures.length) {
             errors = [];
             analysisCurrent = true;
             recomputeProgress();
@@ -709,12 +731,32 @@
             if (!geometry) return;
             var geometryType = geometry.getType();
             typeCounts[geometryType] = (typeCounts[geometryType] || 0) + 1;
+            var partCount = multiGeometryPartCount(geometry, geometryType);
+            if (partCount > 1) {
+                addError(found, "multipart", "Multipart geometry",
+                    geometryType + " has " + partCount + " parts.",
+                    [feature], geometry.clone(), null, [index]);
+            }
             var jstsGeometry;
             try {
                 jstsGeometry = fromOlGeometry(geometry, jstsReader);
             } catch (error) {
+                if (isPolygonType(geometryType)) {
+                    var unreadableExtent = geometry.getExtent();
+                    if (ol.extent.getArea(unreadableExtent) === 0) {
+                        addError(found, "sliver", "Zero-area sliver polygon", "Polygon extent has zero area.", [feature], geometry.clone(), 0, [index]);
+                    }
+                }
                 addError(found, "invalid", "Unreadable geometry", error.message, [feature], geometry.clone(), null, [index]);
                 return;
+            }
+            if (isPolygonType(geometryType)) {
+                var extentArea = ol.extent.getArea(geometry.getExtent());
+                var polygonArea = jstsGeometry.getArea();
+                if (extentArea === 0 || polygonArea === 0 || polygonArea <= areaThreshold) {
+                    addError(found, "sliver", extentArea === 0 || polygonArea === 0 ? "Zero-area sliver polygon" : "Small / sliver polygon",
+                        "Area: " + formatNumber(polygonArea), [feature], geometry.clone(), polygonArea, [index]);
+                }
             }
             var validation = new invalidOp(jstsGeometry).getValidationError();
             if (validation) {
@@ -735,15 +777,8 @@
             all.push(entry);
             if (isPolygonType(geometryType)) {
                 polygons.push(entry);
-                var area = jstsGeometry.getArea();
-                if (area > 0 && area <= areaThreshold) {
-                    addError(found, "sliver", "Small / sliver polygon", "Area: " + formatNumber(area), [feature], geometry.clone(), area, [index]);
-                }
             }
             if (isLineType(geometryType)) lines.push(entry);
-            if (geometryType.indexOf("Multi") === 0 && jstsGeometry.getNumGeometries() > 1) {
-                addError(found, "multipart", "Multipart geometry", geometryType + " has " + jstsGeometry.getNumGeometries() + " parts.", [feature], geometry.clone(), jstsGeometry.getArea(), [index]);
-            }
         });
 
         detectDuplicatesAndOverlaps(all, polygons, found, areaThreshold, warnings);
@@ -851,10 +886,6 @@
     }
 
     function detectGaps(polygons, found, areaThreshold, warnings) {
-        if (!currentBoundary) {
-            warnings.push("Gap checks skipped: select a polygon boundary layer to check for gaps.");
-            return;
-        }
         var projection = ol.proj.get(projectionCode());
         var units = projection && projection.getUnits();
         var precisionScale = units === "m" ? 10000
@@ -870,59 +901,22 @@
         function reduceForGap(geometry) {
             return precisionReducer ? precisionReducer.reduce(geometry) : geometry;
         }
-        if (currentBoundary === currentLayer) {
-            if (!polygons.length) {
-                warnings.push("The selected layer contains no valid polygon geometry; gap checks were skipped.");
-                return;
-            }
-            try {
-                var coverage = unionGeometries(polygons.map(function (entry) {
-                    return reduceForGap(entry.jsts);
-                }));
-                var bounds = coverage.getEnvelopeInternal();
-                var bufferedExtent = coverage.getEnvelope().buffer(2, 3);
-                var uncovered = bufferedExtent.difference(coverage);
-                geometryParts(uncovered, "Polygon").forEach(function (gap) {
-                    var gapBounds = gap.getEnvelopeInternal();
-                    var outsideExtent = gapBounds.getMinX() < bounds.getMinX() - 1e-8 ||
-                        gapBounds.getMinY() < bounds.getMinY() - 1e-8 ||
-                        gapBounds.getMaxX() > bounds.getMaxX() + 1e-8 ||
-                        gapBounds.getMaxY() > bounds.getMaxY() + 1e-8;
-                    if (!outsideExtent) addGapErrors(gap, found, areaThreshold);
-                });
-            } catch (error) {
-                warnings.push("Internal gap detection failed: " + error.message);
-            }
-            return;
-        }
-        var boundaryFeatures = currentBoundary.getSource().getFeatures();
-        var boundaryGeometries = [];
-        boundaryFeatures.forEach(function (feature) {
-            var geometry = feature.getGeometry && feature.getGeometry();
-            if (!geometry || !isPolygonType(geometry.getType())) return;
-            try {
-                var jstsGeometry = fromOlGeometry(geometry, jstsReader);
-                var gapGeometry = reduceForGap(jstsGeometry);
-                if (!new window.jsts.operation.valid.IsValidOp(gapGeometry).getValidationError()) {
-                    boundaryGeometries.push(gapGeometry);
-                }
-            } catch (error) {
-                warnings.push("A boundary feature could not be read: " + error.message);
-            }
-        });
-        if (!boundaryGeometries.length) {
-            warnings.push("The selected boundary layer contains no valid polygon geometry; gap checks were skipped.");
+        if (!polygons.length) {
+            warnings.push("The selected layer contains no valid polygon geometry; gap checks were skipped.");
             return;
         }
         try {
-            var boundary = unionGeometries(boundaryGeometries);
             var coverage = unionGeometries(polygons.map(function (entry) {
                 return reduceForGap(entry.jsts);
             }));
-            var uncovered = coverage ? boundary.difference(coverage) : boundary;
-            addGapErrors(uncovered, found, areaThreshold);
+            geometryParts(coverage, "Polygon").forEach(function (polygon) {
+                for (var i = 0; i < polygon.getNumInteriorRing(); i++) {
+                    var hole = polygon.getFactory().createPolygon(polygon.getInteriorRingN(i));
+                    addGapErrors(hole, found, areaThreshold);
+                }
+            });
         } catch (error) {
-            warnings.push("Gap detection failed: " + error.message);
+            warnings.push("Internal gap detection failed: " + error.message);
         }
     }
 
@@ -1011,10 +1005,12 @@
         }
         setStatus("Analysis complete. " + Object.keys(typeCounts).length + " geometry type(s) checked." +
             (savedCorrectionLayer === currentLayer ? " Saved corrections are ready to download." : ""));
+        updateAutoButtonVisibility();
     }
 
     function selectError(error) {
         selectedError = error;
+        updateAutoButtonVisibility();
         var layer = currentLayer;
         originalLayerVisibility = layer ? layer.getVisible() : null;
         if (layer && !layer.getVisible()) layer.setVisible(true);
@@ -1230,8 +1226,28 @@
                 apply: function (mode, targetFeature) {
                     if (mode === "expand") {
                         if (!targetFeature) throw new Error("Select a polygon to expand.");
-                        var expanded = fromOlGeometry(targetFeature.getGeometry(), jstsReader)
-                            .union(fromOlGeometry(error.geometry, jstsReader));
+                        var targetGeometry = fromOlGeometry(targetFeature.getGeometry(), jstsReader);
+                        var gapGeometry = fromOlGeometry(error.geometry, jstsReader);
+                        var projection = ol.proj.get(projectionCode());
+                        var units = projection && projection.getUnits();
+                        var precisionScale = units === "m" ? 10000
+                            : units === "ft" ? 3048
+                                : units === "degrees" ? 1000000000
+                                    : 0;
+                        if (precisionScale) {
+                            var reducer = new window.jsts.precision.GeometryPrecisionReducer(
+                                new window.jsts.geom.PrecisionModel(precisionScale)
+                            );
+                            reducer.setRemoveCollapsedComponents(true);
+                            targetGeometry = reducer.reduce(targetGeometry);
+                            gapGeometry = reducer.reduce(gapGeometry);
+                        }
+                        var expanded = window.jsts.operation.buffer.BufferOp.bufferOp(
+                            unionGeometries([targetGeometry, gapGeometry]), 0
+                        );
+                        if (!expanded || expanded.isEmpty() || !new window.jsts.operation.valid.IsValidOp(expanded).isValid()) {
+                            throw new Error("Could not merge the gap into a valid polygon boundary.");
+                        }
                         recordMutation([targetFeature], function () { targetFeature.setGeometry(toOlGeometry(expanded)); });
                     } else {
                         var feature = new ol.Feature({
@@ -1416,8 +1432,8 @@
         suggestionBar.classList.add("open");
     }
 
-    function autoCorrectSelectedErrors() {
-        var targets = errors.slice();
+    function autoCorrectSelectedErrors(allErrors) {
+        var targets = allErrors ? errors.slice() : (selectedError ? [selectedError] : []);
         if (!targets.length) return;
         actionBar.classList.remove("open");
         suggestionBar.innerHTML = "";
@@ -1425,14 +1441,15 @@
         description.className = "wte-suggestion-text";
         var counts = {};
         targets.forEach(function (error) { counts[error.type] = (counts[error.type] || 0) + 1; });
-        description.textContent = "Automatically correct " + targets.length + " selected issue(s) using safe defaults? " +
+        description.textContent = (allErrors ? "Automatically resolve all " : "Automatically correct the selected ") + targets.length +
+            (allErrors ? " detected issue(s) " : " issue ") + "using safe defaults? " +
             "Slivers and dangling lines will be removed; overlaps will keep polygon 1; duplicates will keep the first feature; " +
             "gaps will be filled as new polygons; multipart features will be split; invalid geometries will use a zero-width buffer. " +
             "Affected types: " + Object.keys(counts).map(function (type) { return type + " " + counts[type]; }).join(", ") + ".";
         suggestionBar.appendChild(description);
-        var accept = createButton("save", "Apply automatic corrections to the selected issues");
+        var accept = createButton("save", allErrors ? "Apply automatic corrections to all detected issues" : "Apply the automatic correction to this issue");
         accept.classList.add("wte-download-button");
-        accept.appendChild(document.createTextNode("Correct selected issues"));
+        accept.appendChild(document.createTextNode(allErrors ? "Resolve all errors" : "Correct selected issue"));
         accept.addEventListener("click", function () {
             suggestionBar.classList.remove("open");
             try {
@@ -1498,6 +1515,10 @@
             control.addEventListener("click", tool[2]);
             editorBar.appendChild(control);
         });
+        var deleteVertex = createButton("remove", "Toggle node deletion, then click a highlighted node", "wte-icon");
+        deleteVertex.dataset.tool = "delete-vertex";
+        deleteVertex.addEventListener("click", toggleVertexDelete);
+        editorBar.appendChild(deleteVertex);
         var separator = document.createElement("span");
         separator.className = "wte-toolbar-separator";
         editorBar.appendChild(separator);
@@ -1565,7 +1586,8 @@
                 })
             })
         });
-        selectionInteraction.getFeatures().on("add", function (event) { rememberOriginal(event.element); });
+        selectionInteraction.getFeatures().on("add", function (event) { rememberOriginal(event.element); refreshVertexGuides(); });
+        selectionInteraction.getFeatures().on("remove", refreshVertexGuides);
         map.addInteraction(selectionInteraction);
         if (issue) issue.features.forEach(function (feature) { selectionInteraction.getFeatures().push(feature); });
         selectedError = issue || selectedError;
@@ -1684,10 +1706,24 @@
 
     function activateModify() {
         if (!editSession) return;
+        ensureVertexGuides();
+        refreshVertexGuides();
         var interaction = new ol.interaction.Modify({
             features: selectionInteraction.getFeatures(),
             pixelTolerance: 10,
-            deleteCondition: ol.events.condition.shiftKeyOnly
+            insertVertexCondition: function () { return !vertexDeleteMode; },
+            deleteCondition: function (event) {
+                return vertexDeleteMode && ol.events.condition.singleClick(event);
+            },
+            style: function (feature) {
+                if (feature.get("existing")) {
+                    return new ol.style.Style({ image: new ol.style.Circle({ radius: 8, fill: new ol.style.Fill({ color: "#ffffff" }), stroke: new ol.style.Stroke({ color: "#2563eb", width: 3 }) }) });
+                }
+                return new ol.style.Style({
+                    image: new ol.style.Circle({ radius: 8, fill: new ol.style.Fill({ color: "rgba(255,255,255,0.95)" }), stroke: new ol.style.Stroke({ color: "#f97316", width: 2 }) }),
+                    text: new ol.style.Text({ text: "+", font: "bold 16px sans-serif", fill: new ol.style.Fill({ color: "#c2410c" }), stroke: new ol.style.Stroke({ color: "#ffffff", width: 3 }) })
+                });
+            }
         });
         interaction.on("modifystart", function (event) {
             var features = event.features.getArray();
@@ -1697,10 +1733,79 @@
         interaction.on("modifyend", function (event) {
             if (modifyStartState) recordCompletedMutation(modifyStartState, event.features.getArray());
             modifyStartState = null;
+            refreshVertexGuides();
         });
         addModeInteraction(interaction);
         setActiveTool("vertex");
-        setEditorMessage("Vertex editing active. Shift-click a vertex to remove it.");
+        setEditorMessage(vertexDeleteMode
+            ? "Delete vertex mode is on. Click a highlighted node to remove it."
+            : "Vertex editing active. Click and drag a node to move it; click a + on a segment to add a node.");
+    }
+
+    function toggleVertexDelete() {
+        vertexDeleteMode = !vertexDeleteMode;
+        activateModify();
+        var control = editorBar && editorBar.querySelector('[data-tool="delete-vertex"]');
+        if (control) control.classList.toggle("active", vertexDeleteMode);
+    }
+
+    function ensureVertexGuides() {
+        if (vertexGuideLayer || !editSession) return;
+        vertexGuideSource = new ol.source.Vector();
+        vertexGuideLayer = new ol.layer.Vector({
+            source: vertexGuideSource,
+            style: function (feature) {
+                if (feature.get("wteGuide") === "midpoint") {
+                    return new ol.style.Style({
+                        image: new ol.style.Circle({ radius: 8, fill: new ol.style.Fill({ color: "rgba(255,255,255,0.95)" }), stroke: new ol.style.Stroke({ color: "#f97316", width: 2 }) }),
+                        text: new ol.style.Text({ text: "+", font: "bold 16px sans-serif", fill: new ol.style.Fill({ color: "#c2410c" }), stroke: new ol.style.Stroke({ color: "#ffffff", width: 3 }) })
+                    });
+                }
+                return new ol.style.Style({ image: new ol.style.Circle({ radius: 5, fill: new ol.style.Fill({ color: "#ffffff" }), stroke: new ol.style.Stroke({ color: "#1d4ed8", width: 2 }) }) });
+            }
+        });
+        vertexGuideLayer.setZIndex(100000);
+        editSession.map.addLayer(vertexGuideLayer);
+    }
+
+    function refreshVertexGuides() {
+        if (!vertexGuideSource || !selectionInteraction) return;
+        vertexGuideSource.clear(true);
+        selectionInteraction.getFeatures().forEach(function (feature) {
+            var geometry = feature.getGeometry && feature.getGeometry();
+            if (!geometry || !geometry.getCoordinates) return;
+            var type = geometry.getType();
+            var coords = geometry.getCoordinates();
+            if (type === "Point" || type === "MultiPoint") {
+                (type === "Point" ? [coords] : coords).forEach(function (coordinate) {
+                    vertexGuideSource.addFeature(new ol.Feature({ geometry: new ol.geom.Point(coordinate.slice()), wteGuide: "vertex" }));
+                });
+                return;
+            }
+            var lines = [];
+            function collect(value) {
+                if (!Array.isArray(value) || !value.length || typeof value[0] === "number") return;
+                if (Array.isArray(value[0]) && typeof value[0][0] === "number") lines.push(value);
+                else value.forEach(collect);
+            }
+            collect(coords);
+            lines.forEach(function (line) {
+                var count = line.length;
+                var closed = count > 2 && line[0][0] === line[count - 1][0] && line[0][1] === line[count - 1][1];
+                if (closed) count--;
+                for (var i = 0; i < count; i++) {
+                    var point = line[i];
+                    vertexGuideSource.addFeature(new ol.Feature({ geometry: new ol.geom.Point(point.slice()), wteGuide: "vertex" }));
+                    if (i + 1 < count || closed) {
+                        var next = line[(i + 1) % count];
+                        vertexGuideSource.addFeature(new ol.Feature({
+                            geometry: new ol.geom.Point([(point[0] + next[0]) / 2, (point[1] + next[1]) / 2]),
+                            wteGuide: "midpoint"
+                        }));
+                    }
+                }
+            });
+        });
     }
 
     function recordCompletedMutation(before, features) {
@@ -1907,6 +2012,10 @@
         }
         session.map.removeInteraction(selectionInteraction);
         restoreModeInteractions();
+        if (vertexGuideLayer) session.map.removeLayer(vertexGuideLayer);
+        vertexGuideLayer = null;
+        vertexGuideSource = null;
+        vertexDeleteMode = false;
         if (snapInteraction) {
             session.map.removeInteraction(snapInteraction);
             snapInteraction = null;
@@ -1945,19 +2054,24 @@
         });
     }
 
-    function downloadCorrectedLayer(layer) {
+    function downloadCorrectedLayer(layer, targetProjection) {
         try {
+            var sourceProjection = projectionCode();
+            if (!targetProjection || !ol.proj.get(targetProjection)) {
+                setStatus("Export failed: the selected CRS is not registered in the map.");
+                return;
+            }
             var format = new ol.format.GeoJSON();
-            var projection = projectionCode();
             var geojson = format.writeFeatures(layer.getSource().getFeatures(), {
-                featureProjection: projection,
-                dataProjection: "EPSG:4326"
+                featureProjection: sourceProjection,
+                dataProjection: targetProjection
             });
             var layerName = layerLabel(layer, 0).replace(/[<>:"/\\|?*]+/g, "_");
             var summary = {
                 layer: layerName,
                 exportedAt: new Date().toISOString(),
                 featureCount: layer.getSource().getFeatures().length,
+                crs: targetProjection,
                 note: "Edited in the map using Topology Error Handler."
             };
             var archive = createZip([
@@ -1974,10 +2088,75 @@
             link.click();
             link.remove();
             window.setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
-            setStatus("Corrected GeoJSON ZIP download started for " + layerName + ".");
+            setStatus("Corrected GeoJSON ZIP download started for " + layerName + " in " + targetProjection + ".");
         } catch (error) {
             setStatus("Edits were saved to the map layer, but export failed: " + error.message);
         }
+    }
+
+    function showCrsDialog(layer) {
+        var sourceProjection = projectionCode();
+        var choices = [
+            { code: sourceProjection, label: sourceProjection + " (current map CRS)" },
+            { code: "EPSG:4326", label: "EPSG:4326 — WGS 84" },
+            { code: "EPSG:3857", label: "EPSG:3857 — Web Mercator" },
+            { code: "EPSG:32643", label: "EPSG:32643 — WGS 84 / UTM zone 43N" },
+            { code: "EPSG:32644", label: "EPSG:32644 — WGS 84 / UTM zone 44N" },
+            { code: "EPSG:32645", label: "EPSG:32645 — WGS 84 / UTM zone 45N" }
+        ];
+        var seen = new Set();
+        choices = choices.filter(function (choice) {
+            if (seen.has(choice.code) || !ol.proj.get(choice.code)) return false;
+            seen.add(choice.code);
+            return true;
+        });
+
+        var backdrop = document.createElement("div");
+        backdrop.className = "wte-crs-backdrop";
+        backdrop.setAttribute("role", "presentation");
+        var dialog = document.createElement("div");
+        dialog.className = "wte-crs-dialog";
+        dialog.setAttribute("role", "dialog");
+        dialog.setAttribute("aria-modal", "true");
+        dialog.setAttribute("aria-labelledby", "wte-crs-title");
+        var title = document.createElement("h3");
+        title.id = "wte-crs-title";
+        title.textContent = "Choose output CRS";
+        var description = document.createElement("p");
+        description.textContent = "Select the coordinate reference system for the downloaded GeoJSON.";
+        var select = document.createElement("select");
+        select.setAttribute("aria-label", "Output CRS");
+        choices.forEach(function (choice) {
+            var option = document.createElement("option");
+            option.value = choice.code;
+            option.textContent = choice.label;
+            select.appendChild(option);
+        });
+        if (choices.some(function (choice) { return choice.code === "EPSG:4326"; })) select.value = "EPSG:4326";
+        var actions = document.createElement("div");
+        actions.className = "wte-crs-actions";
+        var cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.textContent = "Cancel";
+        var download = document.createElement("button");
+        download.type = "button";
+        download.className = "primary";
+        download.textContent = "Download";
+        function closeDialog() { backdrop.remove(); }
+        cancel.addEventListener("click", closeDialog);
+        backdrop.addEventListener("click", function (event) {
+            if (event.target === backdrop) closeDialog();
+        });
+        download.addEventListener("click", function () {
+            var targetProjection = select.value;
+            closeDialog();
+            downloadCorrectedLayer(layer, targetProjection);
+        });
+        actions.append(cancel, download);
+        dialog.append(title, description, select, actions);
+        backdrop.appendChild(dialog);
+        document.body.appendChild(backdrop);
+        select.focus();
     }
 
     function createZip(files) {
