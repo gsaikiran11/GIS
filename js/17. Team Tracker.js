@@ -54,6 +54,7 @@
     people: [],
     teams: [],
     locations: [],
+    guests: [],
     layer: null,
     source: null,
     watchId: null,
@@ -63,6 +64,11 @@
     refreshTimer: null,
     pollTimer: null,
     statusTimer: null,
+    guestWatchId: null,
+    guestLastSentAt: 0,
+    guestTrackingPromise: null,
+    guestWriteInFlight: false,
+    guestGeneration: 0,
     status: "",
     statusKind: "info",
     expandedTeamId: "",
@@ -97,15 +103,15 @@
     .wtt-status{padding:10px 12px;border-radius:9px;margin:0 0 13px;background:#eff6ff;color:#1e40af;font-size:13px}.wtt-status[data-kind="error"]{background:#fef2f2;color:#b91c1c}.wtt-status[data-kind="success"]{background:#ecfdf5;color:#047857}.wtt-status:empty{display:none}
     .wtt-h{font-size:18px;line-height:1.25;margin:2px 0 7px}.wtt-muted{color:#64748b;font-size:13px}.wtt-label{display:block;font-size:12px;font-weight:650;margin:12px 0 5px;color:#344256}.wtt-input{width:100%;min-height:42px;border:1px solid #cbd5e1;border-radius:9px;padding:9px 11px;font:inherit;background:#fff;color:#172033}.wtt-select{width:112px;min-height:36px;border:1px solid #cbd5e1;border-radius:8px;padding:5px 7px;font:12px system-ui,sans-serif;background:#fff;color:#172033}.wtt-select:disabled{background:#f2f4f7;color:#667085}.wtt-row{display:flex;gap:9px}.wtt-row>*{flex:1;min-width:0}.wtt-btn{width:100%;min-height:42px;border:0;border-radius:9px;padding:10px 13px;margin-top:11px;background:#155eef;color:#fff;font:650 14px system-ui,sans-serif;cursor:pointer}.wtt-btn:hover{background:#124fca}.wtt-btn:disabled{opacity:.55;cursor:wait}.wtt-btn.secondary{background:#edf2f7;color:#253248}.wtt-btn.danger{background:#b42318}.wtt-link{border:0;background:transparent;color:#155eef;font:600 13px system-ui,sans-serif;cursor:pointer;padding:12px 4px}.wtt-role-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}.wtt-role{border:1px solid #d5dce7;background:#fff;border-radius:12px;padding:14px 12px;text-align:left;cursor:pointer;color:#172033}.wtt-role:hover{border-color:#155eef;background:#f8fbff}.wtt-role strong{display:block;font-size:14px;margin-bottom:4px}.wtt-role span{color:#64748b;font-size:12px}
     .wtt-card{border:1px solid #e1e7ef;border-radius:12px;padding:13px;margin:12px 0;background:#fff}.wtt-card h3{font-size:14px;margin:0 0 5px}.wtt-inline{display:flex;align-items:center;justify-content:space-between;gap:10px}.wtt-chip{display:inline-flex;align-items:center;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:700;background:#eaf2ff;color:#1849a9}.wtt-chip.ok{background:#dcfae6;color:#067647}.wtt-chip.warn{background:#fff4e5;color:#b54708}.wtt-person{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0;border-bottom:1px solid #eef1f4}.wtt-person:last-child{border-bottom:0}.wtt-avatar{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;background:#e8efff;color:#194185;font-weight:750}.wtt-person-main{flex:1;min-width:120px}.wtt-person-name{font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wtt-person-meta{font-size:11px;color:#64748b;overflow-wrap:anywhere}.wtt-person-action{border:0;border-radius:7px;background:#fff0ef;color:#b42318;padding:7px 8px;cursor:pointer;font-size:11px}.wtt-switch{display:flex;align-items:center;gap:10px}.wtt-switch input{width:18px;height:18px;accent-color:#155eef}.wtt-code{font:700 18px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.12em;word-break:break-all;color:#153e75}.wtt-divider{border:0;border-top:1px solid #e5eaf0;margin:16px 0}.wtt-note{font-size:12px;color:#667085;line-height:1.5}.wtt-count{font-size:12px;color:#475467;margin:10px 0}
+    .wtt-guest-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;margin:8px 0;border:1px solid #e1e7ef;border-radius:10px;background:#fff;color:#172033;font-weight:600}.wtt-toggle{min-width:54px;padding:6px 10px;border:0;border-radius:999px;background:#e4e7ec;color:#344054;font:700 12px system-ui,sans-serif;cursor:pointer}.wtt-toggle[aria-pressed="true"]{background:#067647;color:#fff}
     .wtt-team-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;border:0;background:#f8fafc;color:#172033;text-align:left;padding:12px;border-radius:9px;cursor:pointer;font:inherit}.wtt-team-toggle:hover{background:#eff6ff}.wtt-team-toggle strong{display:block}.wtt-team-details{padding:5px 4px 8px}.wtt-managed{padding:10px 0;border-bottom:1px solid #eef1f4}.wtt-managed:last-child{border-bottom:0}.wtt-managed-trigger{width:100%;display:flex;align-items:center;gap:9px;border:0;background:transparent;color:#172033;text-align:left;padding:5px 0;cursor:pointer;font:inherit}.wtt-managed-tools{padding:8px 0 2px 43px}.wtt-managed-tools .wtt-select{margin:5px 5px 5px 0}.wtt-actions{display:flex;flex-wrap:wrap;gap:7px}.wtt-actions .wtt-person-action{margin-top:4px}
     @media(max-width:560px){#${APP}-panel{right:0;top:auto;bottom:0;width:100%;height:min(82dvh,720px);max-height:calc(100dvh - 8px);border-radius:16px 16px 0 0}#${APP}-button{right:12px;bottom:205px}}
   `;
   document.head.appendChild(style);
-  panel.innerHTML = '<header class="wtt-head"><div class="wtt-brand"><div class="wtt-title">Team Tracker</div><div class="wtt-subtitle">Team location sharing</div></div><button type="button" class="wtt-close" data-action="close" aria-label="Close Team Tracker">×</button></header><main class="wtt-body"></main><footer class="wtt-footer">Location is shared only after device permission is granted.</footer>';
+  panel.innerHTML = '<header class="wtt-head"><div class="wtt-brand"><div class="wtt-title">Team Tracker</div><div class="wtt-subtitle">Team location sharing</div></div><button type="button" class="wtt-close" data-action="close" aria-label="Close Team Tracker">×</button></header><main class="wtt-body"></main><footer class="wtt-footer"></footer>';
   document.body.appendChild(button);
   document.body.appendChild(panel);
   const body = panel.querySelector(".wtt-body");
-
   if (mapObject && window.ol) {
     state.source = new ol.source.Vector();
     state.layer = new ol.layer.Vector({ source: state.source, zIndex: 1000001 });
@@ -122,7 +128,10 @@
 
   state.initialized = true;
   render();
-  if (window.supabase && window.supabase.createClient) initializeAuth().catch(showError);
+  window.setTimeout(() => initializeAuth().catch(error => {
+    showGuestError(error);
+    if (state.open) showError(error);
+  }), 900);
   window.TeamTrackerTool = {
     initialized: true,
     open: openPanel,
@@ -188,6 +197,19 @@
     setStatus(message.replace(/^.*\|/, "").trim(), "error");
   }
 
+  function showGuestError(error) {
+    let message = error && error.message ? error.message : String(error || "Guest location sharing could not start.");
+    if (error && error.code === 1) message = "Location permission was denied. Allow it in browser settings to appear as an anonymous guest.";
+    else if (error && error.code === 2) message = "Your device could not determine a location. Check device location services and retry.";
+    else if (error && error.code === 3) message = "Getting a location fix took too long. Check location services and turn guest sharing on again to retry.";
+    else if (/anonymous_provider_disabled/i.test(message)) message = "Guest tracking is not enabled in Supabase. The master admin must enable anonymous sign-ins.";
+    setStatus(message, "error");
+  }
+
+  function guestOptedOut() {
+    try { return localStorage.getItem("wtt-guest-location-paused") === "true"; } catch (_) { return false; }
+  }
+
   function ensureClient() {
     if (state.supabase) return Promise.resolve(state.supabase);
     if (!configured()) return Promise.reject(new Error("Add your Supabase project URL and publishable key to TEAM_TRACKER_CONFIG in 17. Team Tracker.js."));
@@ -224,9 +246,11 @@
       if (result.error) throw result.error;
       state.session = result.data.session;
       client.auth.onAuthStateChange((event, session) => {
+        const previousSession = state.session;
         state.session = session;
         if (!session) {
           stopWatcher();
+          stopGuestWatcher();
           clearRealtime();
           window.clearInterval(state.pollTimer);
           state.pollTimer = null;
@@ -234,10 +258,22 @@
           state.team = null;
           state.people = [];
           state.locations = [];
+          state.guests = [];
           state.screen = "welcome";
           drawLocations();
           render();
+          if (!guestOptedOut()) window.setTimeout(() => startGuestTracking().catch(showGuestError), 0);
+        } else if (session.user && session.user.is_anonymous) {
+          stopWatcher();
+          state.profile = null;
+          state.screen = "guest";
+          render();
+          window.setTimeout(() => startGuestTracking().catch(showGuestError), 0);
         } else if (["SIGNED_IN", "PASSWORD_RECOVERY"].includes(event)) {
+          if (previousSession && previousSession.user && previousSession.user.is_anonymous && !session.user.is_anonymous) {
+            deleteGuestLocationWithToken(previousSession.access_token);
+          }
+          stopGuestWatcher();
           if (event === "PASSWORD_RECOVERY") state.screen = "reset-password";
           window.setTimeout(() => {
             if (event === "PASSWORD_RECOVERY") render();
@@ -245,8 +281,16 @@
           }, 0);
         }
       });
-      if (state.session) await connectUser();
-      else { state.screen = "welcome"; render(); }
+      if (state.session && state.session.user && state.session.user.is_anonymous) {
+        state.screen = "guest";
+        await startGuestTracking();
+      } else if (state.session) {
+        await connectUser();
+      } else {
+        state.screen = "welcome";
+        render();
+        if (!guestOptedOut()) await startGuestTracking();
+      }
     })();
     try { return await state.authInitPromise; }
     catch (error) { state.authInitPromise = null; throw error; }
@@ -314,11 +358,14 @@
     ];
     let teamResultIndex = -1;
     let privatePeopleIndex = -1;
+    let guestResultIndex = -1;
     if (state.profile.account_role === "master_admin") {
       teamResultIndex = requests.length;
       requests.push(client.from("team_tracker_teams").select("id,name,admin_id,created_at").order("name"));
       privatePeopleIndex = requests.length;
       requests.push(client.from("team_tracker_private_profiles").select("user_id,email,phone").order("email"));
+      guestResultIndex = requests.length;
+      requests.push(client.from("team_tracker_guest_locations").select("guest_id,latitude,longitude,accuracy_m,recorded_at,expires_at").gt("expires_at", new Date().toISOString()).order("recorded_at", { ascending: false }));
     } else if (state.profile.team_id) {
       teamResultIndex = requests.length;
       requests.push(client.from("team_tracker_teams").select("id,name,admin_id,created_at").eq("id", state.profile.team_id).maybeSingle());
@@ -331,6 +378,7 @@
     state.team = teamResultIndex >= 0 && state.profile.account_role !== "master_admin" ? results[teamResultIndex].data : null;
     state.teams = teamResultIndex >= 0 && state.profile.account_role === "master_admin" ? results[teamResultIndex].data || [] : (state.team ? [state.team] : []);
     state.privatePeople = privatePeopleIndex >= 0 ? results[privatePeopleIndex].data || [] : [];
+    state.guests = guestResultIndex >= 0 ? results[guestResultIndex].data || [] : [];
     drawLocations();
     render();
     return state.people.length;
@@ -339,11 +387,17 @@
   function subscribeRealtime() {
     clearRealtime();
     if (!state.supabase || !state.session) return;
-    state.realtime = state.supabase.channel("team-tracker-locations-" + state.session.user.id)
+    let channel = state.supabase.channel("team-tracker-locations-" + state.session.user.id)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "team_tracker_locations" }, handleLocationChange)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "team_tracker_locations" }, handleLocationChange)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "team_tracker_profiles", filter: "user_id=eq." + state.session.user.id }, handleOwnProfileChange)
-      .subscribe();
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "team_tracker_profiles", filter: "user_id=eq." + state.session.user.id }, handleOwnProfileChange);
+    if (state.profile.account_role === "master_admin") {
+      channel = channel
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "team_tracker_guest_locations" }, handleLocationChange)
+        .on("postgres_changes", { event: "UPDATE", schema: "public", table: "team_tracker_guest_locations" }, handleLocationChange)
+        .on("postgres_changes", { event: "DELETE", schema: "public", table: "team_tracker_guest_locations" }, handleLocationChange);
+    }
+    state.realtime = channel.subscribe();
   }
 
   function handleOwnProfileChange() {
@@ -360,7 +414,7 @@
     // Realtime events handle live updates; polling also recovers missed changes.
     state.pollTimer = window.setInterval(() => {
       if (state.session) refreshData().catch(showError);
-    }, 30000);
+    }, state.profile && state.profile.account_role === "master_admin" ? 10000 : 30000);
   }
 
   function clearRealtime() {
@@ -389,6 +443,20 @@
         state.source.addFeature(feature);
       } catch (error) { console.warn("[Team Tracker] Skipped a location that could not be projected.", error); }
     });
+    if (state.profile && state.profile.account_role === "master_admin") state.guests.forEach(guest => {
+      if (!HELPERS.isFreshLocation(guest.recorded_at)) return;
+      try {
+        const coordinate = ol.proj.transform([guest.longitude, guest.latitude], "EPSG:4326", mapObject.getView().getProjection());
+        const feature = new ol.Feature({ geometry: new ol.geom.Point(coordinate) });
+        feature.setId("guest-" + guest.guest_id);
+        feature.setProperties({ trackerUserId: guest.guest_id, trackerName: "Anonymous guest" });
+        feature.setStyle(new ol.style.Style({
+          image: new ol.style.Circle({ radius: 12, fill: new ol.style.Fill({ color: "#d97706" }), stroke: new ol.style.Stroke({ color: "#fff", width: 3 }) }),
+          text: new ol.style.Text({ text: "G", font: "700 10px system-ui,sans-serif", fill: new ol.style.Fill({ color: "#fff" }), offsetY: 1 })
+        }));
+        state.source.addFeature(feature);
+      } catch (error) { console.warn("[Team Tracker] Skipped a guest location that could not be projected.", error); }
+    });
     if (state.source.getFeatures().length && !mapObject.getLayers().getArray().includes(state.layer)) mapObject.addLayer(state.layer);
     if (!state.source.getFeatures().length && mapObject.getLayers().getArray().includes(state.layer)) mapObject.removeLayer(state.layer);
   }
@@ -402,9 +470,14 @@
       return;
     }
     if (!state.supabase) {
-      html += '<h2 class="wtt-h">Team location, with consent</h2><p class="wtt-muted">Create an account or sign in to open your team map.</p><button class="wtt-btn" data-action="start">Continue</button>';
+      html += renderGuestToggle(!guestOptedOut()) + '<h2 class="wtt-h">Team location, with consent</h2><p class="wtt-muted">Create an account or sign in to open your team map.</p><button class="wtt-btn" data-action="start">Continue</button>';
     } else if (!state.session) {
+      html += renderGuestToggle(!guestOptedOut());
       html += renderAuth();
+    } else if (state.session.user && state.session.user.is_anonymous && ["admin-entry", "member-entry", "login", "register-form", "reset-password"].includes(state.screen)) {
+      html += renderGuestToggle(!guestOptedOut()) + renderAuth();
+    } else if (state.session.user && state.session.user.is_anonymous) {
+      html += renderGuestToggle(!guestOptedOut()) + '<p class="wtt-muted">Choose your account type to sign in or register. After you join a team, location sharing starts when you grant device permission. Location updates require the app to remain open.</p><div class="wtt-role-grid"><button class="wtt-role" data-action="guest-admin-login"><strong>Admin login</strong><span>Sign in or register</span></button><button class="wtt-role" data-action="guest-member-login"><strong>Member login</strong><span>Sign in or register</span></button></div>';
     } else if (state.screen === "setup") {
       html += renderSetup();
     } else {
@@ -415,12 +488,16 @@
   }
 
   function renderAuth() {
-    if (state.screen === "welcome" || state.screen === "role-choice") return '<h2 class="wtt-h">Team Tracker</h2><p class="wtt-muted">Choose your account type to sign in or register. After you join a team, location sharing starts when you grant device permission. Location updates require the app to remain open.</p><div class="wtt-role-grid"><button class="wtt-role" data-action="role" data-role="admin"><strong>Admin</strong><span>Admin and master-admin accounts</span></button><button class="wtt-role" data-action="role" data-role="member"><strong>Member</strong><span>Sign in or join a team</span></button></div>' + (state.screen === "welcome" ? '' : '<button class="wtt-link" data-action="login">Back</button>');
+    if (state.screen === "welcome" || state.screen === "role-choice") return '<p class="wtt-muted">Choose your account type to sign in or register. After you join a team, location sharing starts when you grant device permission. Location updates require the app to remain open.</p><div class="wtt-role-grid"><button class="wtt-role" data-action="role" data-role="admin"><strong>Admin</strong><span>Admin and master-admin accounts</span></button><button class="wtt-role" data-action="role" data-role="member"><strong>Member</strong><span>Sign in or join a team</span></button></div>' + (state.screen === "welcome" ? '' : '<button class="wtt-link" data-action="login">Back</button>');
     if (state.screen === "admin-entry") return '<h2 class="wtt-h">Admin access</h2><p class="wtt-muted">Master-admin and team-admin accounts both sign in here.</p><button class="wtt-btn" data-action="admin-login">Sign in</button><button class="wtt-btn secondary" data-action="admin-register">Register new admin</button><button class="wtt-link" data-action="role-choice">Back</button>';
     if (state.screen === "member-entry") return '<h2 class="wtt-h">Member access</h2><p class="wtt-muted">Sign in to your account or register to join a team.</p><button class="wtt-btn" data-action="member-login">Sign in</button><button class="wtt-btn secondary" data-action="member-register">Register new member</button><button class="wtt-link" data-action="role-choice">Back</button>';
     if (state.screen === "register-form") return '<h2 class="wtt-h">Register as ' + (state.selectedRole === "admin" ? "Admin" : "Member") + '</h2><p class="wtt-muted">Enter your account and contact details.</p><form data-form="register"><label class="wtt-label">Full name<input class="wtt-input" name="display_name" autocomplete="name" maxlength="80" required></label><label class="wtt-label">Email address<input class="wtt-input" name="email" type="email" autocomplete="email" maxlength="254" required></label><label class="wtt-label">Mobile number<input class="wtt-input" name="phone" type="tel" autocomplete="tel" maxlength="32" required></label><label class="wtt-label">Password<input class="wtt-input" name="password" type="password" autocomplete="new-password" minlength="10" required></label><p class="wtt-note">Use at least 10 characters. Email confirmation may be required by your Supabase settings.</p><button class="wtt-btn" type="submit">Register as ' + (state.selectedRole === "admin" ? "Admin" : "Member") + '</button></form><button class="wtt-link" data-action="role-choice">Back</button>';
     if (state.screen === "reset-password") return '<h2 class="wtt-h">Set a new password</h2><form data-form="reset-password"><label class="wtt-label">New password<input class="wtt-input" name="password" type="password" minlength="10" autocomplete="new-password" required></label><button class="wtt-btn" type="submit">Save new password</button></form>';
     return '<h2 class="wtt-h">' + (state.selectedRole === "admin" ? "Admin sign in" : "Member sign in") + '</h2><p class="wtt-muted">Use the account email and password. Master admins sign in through the Admin section.</p><form data-form="login"><label class="wtt-label">Email address<input class="wtt-input" name="email" type="email" autocomplete="email" maxlength="254" required></label><label class="wtt-label">Password<input class="wtt-input" name="password" type="password" autocomplete="current-password" required></label><button class="wtt-btn" type="submit">Sign in</button></form><button class="wtt-link" data-action="forgot">Forgot password?</button><button class="wtt-link" data-action="role-choice">Back</button>';
+  }
+
+   function renderGuestToggle(active) {
+   return '<div class="wtt-guest-toggle"><span>Anonymous guest sharing</span><button class="wtt-toggle" type="button" data-action="toggle-guest-sharing" aria-pressed="' + active + '" aria-label="' + (active ? 'Turn off' : 'Turn on') + ' anonymous guest sharing">' + (active ? 'On' : 'Off') + '</button></div>';
   }
 
   function renderSetup() {
@@ -492,6 +569,12 @@
       html += '</div>';
     });
     html += '</div>';
+    html += '<div class="wtt-card"><h3>Anonymous guests · live</h3><p class="wtt-note">Guest markers are visible only to the master admin. They disappear when a session closes, or expire one minute after its last update if the browser closes abruptly.</p>';
+    if (!state.guests.length) html += '<p class="wtt-muted">No active guest locations.</p>';
+    state.guests.forEach(guest => {
+      html += '<div class="wtt-person"><div class="wtt-avatar" style="background:#fff4e5;color:#b54708">G</div><div class="wtt-person-main"><div class="wtt-person-name">Anonymous guest</div><div class="wtt-person-meta">Location · ' + HELPERS.escapeHTML(HELPERS.formatAge(guest.recorded_at)) + ' · ID …' + HELPERS.escapeHTML(String(guest.guest_id).slice(-6)) + '</div></div></div>';
+    });
+    html += '</div>';
     const unassigned = state.people.filter(person => !person.team_id && person.account_role !== "master_admin");
     if (unassigned.length) {
       const open = state.expandedTeamId === "unassigned";
@@ -546,6 +629,18 @@
       else if (action === "copy-code") await copyInvite();
       else if (action === "refresh") await refreshData();
       else if (action === "retry-sharing") await enableSharing();
+      else if (action === "stop-guest") await stopGuestTracking();
+      else if (action === "resume-guest") await resumeGuestTracking();
+      else if (action === "toggle-guest-sharing") {
+        if (guestOptedOut()) await resumeGuestTracking();
+        else await stopGuestTracking();
+      }
+      else if (action === "guest-admin-login" || action === "guest-member-login") {
+        const role = action === "guest-admin-login" ? "admin" : "member";
+        state.selectedRole = role;
+        state.screen = role === "admin" ? "admin-entry" : "member-entry";
+        render();
+      }
       else if (action === "fit") fitLocations();
       else if (action === "toggle-team") {
         state.expandedTeamId = state.expandedTeamId === control.dataset.team ? "" : control.dataset.team;
@@ -624,9 +719,14 @@
 
   async function login(values) {
     state.pendingLoginRole = state.selectedRole;
+    const guestAccessToken = state.session && state.session.user && state.session.user.is_anonymous ? state.session.access_token : null;
     try {
       const { data, error } = await state.supabase.auth.signInWithPassword({ email: String(values.email || "").trim().toLowerCase(), password: String(values.password || "") });
       if (error) throw error;
+      if (guestAccessToken) {
+        stopGuestWatcher();
+        deleteGuestLocationWithToken(guestAccessToken);
+      }
       state.session = data.session;
       await connectUser(state.pendingLoginRole);
       setStatus("Signed in.", "success");
@@ -776,26 +876,157 @@
       setStatus("Create or join a team before sharing your location.", "error"); render(); return;
     }
     if (!window.isSecureContext) { setStatus("Location sharing requires HTTPS.", "error"); render(); return; }
-    try {
-      await getCurrentPosition();
+    startLocationWatch(false, async () => {
       const { error } = await state.supabase.rpc("team_tracker_set_sharing", { should_share: true });
       if (error) throw error;
       state.profile.sharing_enabled = true;
-      startLocationWatch(true);
       setStatus("Location sharing is on. Your team can see your latest location.", "success");
       await refreshData();
-    } catch (error) {
-      showError(error);
+    });
+  }
+
+  async function startGuestTracking() {
+    if (state.guestTrackingPromise) return state.guestTrackingPromise;
+    if (guestOptedOut()) return false;
+    if (state.session && state.session.user && !state.session.user.is_anonymous) {
+      return false;
     }
+    if (state.guestWatchId !== null) {
+      return true;
+    }
+    state.guestTrackingPromise = new Promise(resolve => {
+      let firstFix = true;
+      const finishFirstFix = value => {
+        if (!firstFix) return;
+        firstFix = false;
+        resolve(value);
+      };
+      if (!navigator.geolocation) {
+        showGuestError(new Error("This browser does not provide location services."));
+        finishFirstFix(false);
+        return;
+      }
+      if (!window.isSecureContext) {
+        showGuestError(new Error("Anonymous location sharing requires HTTPS."));
+        finishFirstFix(false);
+        return;
+      }
+      try {
+        state.guestWatchId = navigator.geolocation.watchPosition(async position => {
+          if (state.guestWriteInFlight || guestOptedOut()) return;
+          if (state.guestLastSentAt && Date.now() - state.guestLastSentAt < SEND_INTERVAL_MS) return;
+          state.guestWriteInFlight = true;
+          try {
+            let session = state.session;
+            if (!session) {
+              const { data, error } = await state.supabase.auth.signInAnonymously();
+              if (error) throw error;
+              session = data.session;
+              state.session = session;
+            }
+            if (!session || !session.user || !session.user.is_anonymous) {
+              stopGuestWatcher();
+              finishFirstFix(false);
+              return;
+            }
+            if (["welcome", "guest"].includes(state.screen)) state.screen = "guest";
+            await writeGuestLocation(position, session);
+            if (guestOptedOut() || !state.session || !state.session.user || !state.session.user.is_anonymous) {
+              stopGuestWatcher();
+              finishFirstFix(false);
+              return;
+            }
+            render();
+            finishFirstFix(true);
+          } catch (error) {
+            stopGuestWatcher();
+            showGuestError(error);
+            finishFirstFix(false);
+          } finally {
+            state.guestWriteInFlight = false;
+          }
+        }, error => {
+          stopGuestWatcher();
+          showGuestError(error);
+          finishFirstFix(false);
+        }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 60000 });
+      } catch (error) {
+        showGuestError(error);
+        finishFirstFix(false);
+      }
+    }).finally(() => { state.guestTrackingPromise = null; });
+    return state.guestTrackingPromise;
   }
 
-  function getCurrentPosition() {
-    return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }));
+  async function writeGuestLocation(position, session) {
+    if (guestOptedOut() || !session || !session.user || !session.user.is_anonymous) return;
+    const coords = position.coords;
+    if (!Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) return;
+    const { error } = await state.supabase.rpc("team_tracker_write_guest_location", {
+      new_latitude: coords.latitude,
+      new_longitude: coords.longitude,
+      new_accuracy_m: Number.isFinite(coords.accuracy) ? Math.min(100000, Math.max(0, coords.accuracy)) : null
+    });
+    if (error) throw error;
+    state.guestLastSentAt = Date.now();
   }
 
-  function startLocationWatch(sendImmediately) {
+  function stopGuestWatcher() {
+    if (state.guestWatchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(state.guestWatchId);
+    state.guestWatchId = null;
+  }
+
+  async function clearGuestLocation() {
+    if (!state.session || !state.session.user || !state.session.user.is_anonymous || !state.supabase) return;
+    const { error } = await state.supabase.rpc("team_tracker_delete_guest_location");
+    if (error) throw error;
+  }
+
+  function deleteGuestLocationWithToken(accessToken) {
+    if (!accessToken || !CONFIG.url || !CONFIG.publishableKey) return;
+    window.fetch(CONFIG.url + "/rest/v1/rpc/team_tracker_delete_guest_location", {
+      method: "POST",
+      keepalive: true,
+      headers: {
+        apikey: CONFIG.publishableKey,
+        Authorization: "Bearer " + accessToken,
+        "Content-Type": "application/json"
+      },
+      body: "{}"
+    }).catch(error => console.warn("[Team Tracker] Guest location cleanup will expire automatically.", error));
+  }
+
+  async function stopGuestTracking() {
+    try { localStorage.setItem("wtt-guest-location-paused", "true"); } catch (_) {}
+    stopGuestWatcher();
+    try { await clearGuestLocation(); } catch (error) { console.warn("[Team Tracker] Guest location will expire automatically.", error); }
+    if (state.session && state.session.user && state.session.user.is_anonymous) await state.supabase.auth.signOut();
+    state.session = null;
+    state.profile = null;
+    state.screen = "welcome";
+    render();
+  }
+
+  async function resumeGuestTracking() {
+    try { localStorage.removeItem("wtt-guest-location-paused"); } catch (_) {}
+    await ensureClient();
+    if (state.authInitPromise) await state.authInitPromise;
+    else await initializeAuth();
+    await startGuestTracking();
+  }
+
+  function startLocationWatch(sendImmediately, onFirstPosition) {
     if (!navigator.geolocation || state.watchId !== null) return;
     state.watchId = navigator.geolocation.watchPosition(position => {
+      if (onFirstPosition) {
+        const initializeSharing = onFirstPosition;
+        onFirstPosition = null;
+        Promise.resolve(initializeSharing()).then(() => sendLocation(position)).catch(error => {
+          stopWatcher();
+          showError(error);
+        });
+        return;
+      }
       const now = Date.now();
       if (!sendImmediately && now - state.lastSentAt < SEND_INTERVAL_MS) return;
       sendImmediately = false;
@@ -804,7 +1035,7 @@
     }, error => {
       const messages = { 1: "Location permission was denied. Allow it in browser settings to share.", 2: "Your device could not determine a location.", 3: "Location request timed out. The app will keep trying." };
       setStatus(messages[error.code] || "Location is temporarily unavailable.", "error");
-    }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+    }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 60000 });
   }
 
   function stopWatcher() {
@@ -837,6 +1068,27 @@
   function onVisibilityChange() {
     if (document.visibilityState === "visible" && state.profile && state.profile.sharing_enabled && state.watchId === null) startLocationWatch(true);
   }
+  window.addEventListener("pagehide", () => {
+    const session = state.session;
+    if (!session || !session.user || !session.user.is_anonymous) return;
+    stopGuestWatcher();
+    if (!session.access_token || !CONFIG.url || !CONFIG.publishableKey) return;
+    window.fetch(CONFIG.url + "/rest/v1/rpc/team_tracker_delete_guest_location", {
+      method: "POST",
+      keepalive: true,
+      headers: {
+        apikey: CONFIG.publishableKey,
+        Authorization: "Bearer " + session.access_token,
+        "Content-Type": "application/json"
+      },
+      body: "{}"
+    }).catch(() => {});
+  });
+  window.addEventListener("pageshow", () => {
+    if (state.session && state.session.user && state.session.user.is_anonymous && !guestOptedOut()) {
+      startGuestTracking().catch(showGuestError);
+    }
+  });
   document.addEventListener("visibilitychange", onVisibilityChange);
   window.addEventListener("online", () => { if (state.session) refreshData().catch(showError); });
 })();
