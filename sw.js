@@ -35,7 +35,7 @@ const APP_PREFIX = "GIS";
 // Example:
 // v1 → v2 → v3
 //
-const VERSION = "v3";
+const VERSION = "v5";
 
 const CACHE_NAME = `${APP_PREFIX}-${VERSION}`;
 
@@ -73,6 +73,8 @@ const PRECACHE = [
     "/GIS/js/14. Attribute Join.js",
     "/GIS/js/15. shapefile-repair-tool.js",
     "/GIS/js/16. topology-error-tool.js",
+    "/GIS/js/team-tracker-config.js",
+    "/GIS/js/17. Team Tracker.js",
     "/GIS/js/DRAGGABLE CONTROL POSITION MANAGER.js",
     "/GIS/css/style.css",
     "/GIS/manifest.webmanifest",
@@ -309,6 +311,12 @@ self.addEventListener("fetch", (event) => {
         return;
     }
 
+    // Supabase responses include private profile and location data. Never put
+    // auth, REST, or Realtime HTTP responses into the offline GIS cache.
+    if (url.hostname.endsWith(".supabase.co")) {
+        return;
+    }
+
     // --------------------------------------------------------
     // 8. NAVIGATION / HTML
     // --------------------------------------------------------
@@ -474,6 +482,14 @@ async function networkFirstHTML(request) {
     const cache =
         await caches.open(CACHE_NAME);
 
+    // Email confirmation and password-reset redirects can carry one-time
+    // Supabase codes in the query string. Serve those requests from network
+    // without saving a token-bearing URL as an offline cache key.
+    const requestURL = new URL(request.url);
+    const hasAuthMaterial = [
+        "code", "access_token", "refresh_token", "token", "token_hash"
+    ].some((key) => requestURL.searchParams.has(key));
+
     try {
 
         const response =
@@ -487,7 +503,8 @@ async function networkFirstHTML(request) {
 
         if (
             response &&
-            response.ok
+            response.ok &&
+            !hasAuthMaterial
         ) {
 
             // Update cached HTML.
