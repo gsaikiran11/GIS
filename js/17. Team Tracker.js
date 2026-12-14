@@ -210,6 +210,10 @@
     try { return localStorage.getItem("wtt-guest-location-paused") === "true"; } catch (_) { return false; }
   }
 
+  // Guest sharing defaults to On for each new page visit. An Off choice
+  // pauses sharing for this visit and resets when the page is opened again.
+  try { localStorage.removeItem("wtt-guest-location-paused"); } catch (_) {}
+
   function ensureClient() {
     if (state.supabase) return Promise.resolve(state.supabase);
     if (!configured()) return Promise.reject(new Error("Add your Supabase project URL and publishable key to TEAM_TRACKER_CONFIG in 17. Team Tracker.js."));
@@ -310,7 +314,7 @@
     if (error) throw error;
     if (!hasSameSignedInUser(session)) return;
     if (!data || data.suspended_at) {
-      await state.supabase.auth.signOut();
+      await signOutCurrentUser();
       throw new Error("This account is suspended or unavailable. Contact the master admin.");
     }
     const requestedRole = session.user.user_metadata && session.user.user_metadata.requested_role;
@@ -319,11 +323,11 @@
       const message = String(session.user.email || "").toLowerCase() === MASTER_ADMIN_EMAIL
         ? "Master role is not set for this account yet. Rerun the Team Tracker SQL in Supabase, then sign in again."
         : "This account is not registered for Admin access.";
-      await state.supabase.auth.signOut();
+      await signOutCurrentUser();
       throw new Error(message);
     }
     if (expectedRole === "member" && data.account_role !== "member") {
-      await state.supabase.auth.signOut();
+      await signOutCurrentUser();
       throw new Error("This account is not registered for Member access. Use the Admin section.");
     }
     state.profile = data;
@@ -333,13 +337,19 @@
     if (!hasSameSignedInUser(session)) return;
     state.profile.phone = privateProfile.data.phone;
     state.profile.email = privateProfile.data.email;
+    if (data.account_role === "master_admin") {
+      // Master admins manage the tracker but do not publish a personal marker.
+      const { error: sharingError } = await state.supabase.rpc("team_tracker_set_sharing", { should_share: false });
+      if (sharingError) throw sharingError;
+      state.profile.sharing_enabled = false;
+    }
     state.screen = data.account_role === "member" && !data.team_id ? "setup" : "dashboard";
     await refreshData();
     if (!hasSameSignedInUser(session)) return;
     subscribeRealtime();
     startPoller();
-    if (data.sharing_enabled) startLocationWatch(false);
-    else if (data.account_role === "master_admin" || data.team_id) await enableSharing();
+    if (state.profile.sharing_enabled) startLocationWatch(false);
+    else if (data.account_role !== "master_admin" && data.team_id) await enableSharing();
     render();
   }
 
@@ -390,6 +400,7 @@
     let channel = state.supabase.channel("team-tracker-locations-" + state.session.user.id)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "team_tracker_locations" }, handleLocationChange)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "team_tracker_locations" }, handleLocationChange)
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "team_tracker_locations" }, handleLocationChange)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "team_tracker_profiles", filter: "user_id=eq." + state.session.user.id }, handleOwnProfileChange);
     if (state.profile.account_role === "master_admin") {
       channel = channel
@@ -427,7 +438,8 @@
     state.source.clear();
     state.locations.forEach(location => {
       const person = state.people.find(p => p.user_id === location.user_id);
-      if (!person || (person.account_role === "master_admin" && state.profile.account_role !== "master_admin" && person.user_id !== state.profile.user_id)
+      // Master-admin locations are temporarily omitted from the map.
+      if (!person || person.account_role === "master_admin"
         || person.suspended_at || !person.sharing_enabled || !HELPERS.isFreshLocation(location.recorded_at)) return;
       if (person.account_role === "admin" && state.profile && state.profile.account_role === "member") return;
       try {
@@ -511,21 +523,22 @@
     const profile = state.profile;
     const roleLabel = profile.account_role === "master_admin" ? "Master admin" : profile.account_role === "admin" ? "Admin" : "Member";
     let html = '<div class="wtt-inline"><div><h2 class="wtt-h">Welcome, ' + HELPERS.escapeHTML(profile.display_name) + '</h2><div class="wtt-muted">' + roleLabel + (state.team ? ' · ' + HELPERS.escapeHTML(state.team.name) : "") + '</div></div><span class="wtt-chip ' + (profile.sharing_enabled ? "ok" : "warn") + '">' + (profile.sharing_enabled ? "Sharing active" : "Sharing pending") + '</span></div>';
+    if (profile.account_role === "master_admin") html = html.replace(/<span class="wtt-chip (?:ok|warn)">Sharing (?:active|pending)<\/span>/, "");
     if (profile.account_role === "admin" && state.team) {
       html += '<div class="wtt-card"><div class="wtt-inline"><div><h3>Team invite</h3><div class="wtt-note">Rotate this code to invalidate the previous one.</div></div></div>';
       html += state.inviteCode ? '<p class="wtt-code">' + HELPERS.escapeHTML(state.inviteCode) + '</p><button class="wtt-btn secondary" data-action="copy-code">Copy code</button>' : '<button class="wtt-btn secondary" data-action="new-code">Generate invite code</button>';
       html += '</div>';
       html += '<div class="wtt-card"><div class="wtt-inline"><div><h3>Team settings</h3><div class="wtt-note">' + HELPERS.escapeHTML(state.team.name) + '</div></div><button class="wtt-btn secondary" data-action="rename-team">Rename</button></div></div>';
     }
+    if (profile.account_role !== "master_admin") {
     html += '<div class="wtt-card"><strong>Location sharing</strong><p class="wtt-note">Sharing starts automatically after device permission is granted. Updates are sent only while this app is open. You can revoke location permission in your browser or device settings.</p>';
     const audience = profile.account_role === "admin"
       ? "The master admin can see your location. Members of your team cannot see an admin’s location."
-      : profile.account_role === "master_admin"
-        ? "Admins and members in your teams can see your location while sharing is on."
-        : "Your team members and the master admin can see your location while sharing is on.";
+      : "Your team members and the master admin can see your location while sharing is on.";
     html += '<div class="wtt-note" style="margin:9px 0 0 28px">' + audience + '</div>';
-    if (!profile.sharing_enabled && (profile.account_role === "master_admin" || profile.team_id)) html += '<button class="wtt-btn secondary" data-action="retry-sharing">Try location permission again</button>';
+    if (!profile.sharing_enabled && profile.team_id) html += '<button class="wtt-btn secondary" data-action="retry-sharing">Try location permission again</button>';
     html += '</div>';
+    }
     if (profile.account_role === "master_admin") html += renderMasterPanel();
     else html += renderTeamPeople();
     if (state.source && state.source.getFeatures().length) html += '<button class="wtt-btn secondary" data-action="fit">Fit visible locations on map</button>';
@@ -651,7 +664,7 @@
         state.selectedUserId = state.selectedUserId === control.dataset.user ? "" : control.dataset.user;
         render();
       }
-      else if (action === "signout") await state.supabase.auth.signOut();
+      else if (action === "signout") await signOutCurrentUser();
       else if (action === "remove-user") await removeUser(control.dataset.user);
       else if (action === "suspend-user") await suspendUser(control.dataset.user, control.dataset.suspend === "true");
       else if (action === "edit-user") await editManagedProfile(control.dataset.user);
@@ -887,73 +900,57 @@
 
   async function startGuestTracking() {
     if (state.guestTrackingPromise) return state.guestTrackingPromise;
-    if (guestOptedOut()) return false;
-    if (state.session && state.session.user && !state.session.user.is_anonymous) {
-      return false;
-    }
-    if (state.guestWatchId !== null) {
-      return true;
-    }
-    state.guestTrackingPromise = new Promise(resolve => {
-      let firstFix = true;
-      const finishFirstFix = value => {
-        if (!firstFix) return;
-        firstFix = false;
-        resolve(value);
-      };
+    state.guestTrackingPromise = Promise.resolve().then(() => {
+      if (guestOptedOut()) return false;
+      if (state.session && state.session.user && !state.session.user.is_anonymous) return false;
+      if (state.guestWatchId !== null) return true;
       if (!navigator.geolocation) {
         showGuestError(new Error("This browser does not provide location services."));
-        finishFirstFix(false);
-        return;
+        return false;
       }
       if (!window.isSecureContext) {
         showGuestError(new Error("Anonymous location sharing requires HTTPS."));
-        finishFirstFix(false);
-        return;
+        return false;
       }
-      try {
-        state.guestWatchId = navigator.geolocation.watchPosition(async position => {
-          if (state.guestWriteInFlight || guestOptedOut()) return;
-          if (state.guestLastSentAt && Date.now() - state.guestLastSentAt < SEND_INTERVAL_MS) return;
-          state.guestWriteInFlight = true;
-          try {
-            let session = state.session;
-            if (!session) {
-              const { data, error } = await state.supabase.auth.signInAnonymously();
-              if (error) throw error;
-              session = data.session;
-              state.session = session;
-            }
-            if (!session || !session.user || !session.user.is_anonymous) {
-              stopGuestWatcher();
-              finishFirstFix(false);
-              return;
-            }
-            if (["welcome", "guest"].includes(state.screen)) state.screen = "guest";
-            await writeGuestLocation(position, session);
-            if (guestOptedOut() || !state.session || !state.session.user || !state.session.user.is_anonymous) {
-              stopGuestWatcher();
-              finishFirstFix(false);
-              return;
-            }
-            render();
-            finishFirstFix(true);
-          } catch (error) {
-            stopGuestWatcher();
-            showGuestError(error);
-            finishFirstFix(false);
-          } finally {
-            state.guestWriteInFlight = false;
+      state.guestWatchId = navigator.geolocation.watchPosition(async position => {
+        if (state.guestWriteInFlight || guestOptedOut()) return;
+        if (state.guestLastSentAt && Date.now() - state.guestLastSentAt < SEND_INTERVAL_MS) return;
+        state.guestWriteInFlight = true;
+        try {
+          let session = state.session;
+          if (!session) {
+            const { data, error } = await state.supabase.auth.signInAnonymously();
+            if (error) throw error;
+            session = data.session;
+            state.session = session;
           }
-        }, error => {
+          if (!session || !session.user || !session.user.is_anonymous) {
+            stopGuestWatcher();
+            return;
+          }
+          if (["welcome", "guest"].includes(state.screen)) state.screen = "guest";
+          await writeGuestLocation(position, session);
+          if (guestOptedOut() || !state.session || !state.session.user || !state.session.user.is_anonymous) {
+            stopGuestWatcher();
+            return;
+          }
+          render();
+        } catch (error) {
           stopGuestWatcher();
           showGuestError(error);
-          finishFirstFix(false);
-        }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 60000 });
-      } catch (error) {
+        } finally {
+          state.guestWriteInFlight = false;
+        }
+      }, error => {
+        stopGuestWatcher();
         showGuestError(error);
-        finishFirstFix(false);
-      }
+      }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 60000 });
+      // Return after the watcher starts instead of waiting for a GPS fix.
+      render();
+      return true;
+    }).catch(error => {
+      showGuestError(error);
+      return false;
     }).finally(() => { state.guestTrackingPromise = null; });
     return state.guestTrackingPromise;
   }
@@ -979,6 +976,29 @@
   async function clearGuestLocation() {
     if (!state.session || !state.session.user || !state.session.user.is_anonymous || !state.supabase) return;
     const { error } = await state.supabase.rpc("team_tracker_delete_guest_location");
+    if (error) throw error;
+  }
+
+  async function signOutCurrentUser() {
+    const session = state.session;
+    if (session && session.user && !session.user.is_anonymous) {
+      // Remove the saved marker before the auth token is invalidated. The SQL
+      // RPC intentionally allows only the caller's own row to be deleted.
+      const { error } = await state.supabase.rpc("team_tracker_clear_own_location");
+      if (error) {
+        // Older installs do not have the dedicated cleanup RPC yet. The
+        // existing sharing RPC deletes the row; restore the preference after.
+        if (!/team_tracker_clear_own_location|schema cache|could not find the function/i.test(String(error.message || error))) throw error;
+        const sharingWasEnabled = !!(state.profile && state.profile.sharing_enabled);
+        const { error: disableError } = await state.supabase.rpc("team_tracker_set_sharing", { should_share: false });
+        if (disableError) throw disableError;
+        if (sharingWasEnabled) {
+          const { error: restoreError } = await state.supabase.rpc("team_tracker_set_sharing", { should_share: true });
+          if (restoreError) throw restoreError;
+        }
+      }
+    }
+    const { error } = await state.supabase.auth.signOut();
     if (error) throw error;
   }
 
