@@ -239,7 +239,7 @@
                                 return file.replace(/ \(removed\)$/, "");
                             }).concat(changedStyles));
                         } catch (cacheError) {
-                            console.warn("[App updates] Could not remove old script cache entries.", cacheError);
+                            console.warn("[App updates] Could not remove old asset cache entries.", cacheError);
                         }
                         var reloadURL = new URL(window.location.href);
                         if (indexChanged) {
@@ -255,9 +255,8 @@
                 }
             }
 
-            // Check once on every page open, then keep a slower background
-            // check for pages that remain open. The cached app still works if
-            // GitHub is unreachable and the browser is offline.
+            // Check once on every page open. If GitHub is unreachable, keep
+            // the cached app and retry after an hour while this page remains open.
             scheduleCheck(1000);
         })();
     </script>
