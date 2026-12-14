@@ -147,7 +147,7 @@
                 window.setTimeout(checkForUpdates, delay);
             }
 
-            async function clearCachedScripts(files) {
+            async function clearCachedAssets(files) {
                 if (!window.caches || !files.length) return;
                 var paths = new Set(files.map(function (file) {
                     return new URL(file, window.location.href).pathname;
@@ -195,6 +195,7 @@
                     }
 
                     var changedScripts = [];
+                    var changedStyles = [];
                     var indexChanged = false;
                     comparison.files.forEach(function (file) {
                         if (!file || typeof file.filename !== "string") return;
@@ -218,20 +219,27 @@
                         }
                     });
 
+                    comparison.files.forEach(function (file) {
+                        if (file && typeof file.filename === "string" && /^css\/.+\.css$/i.test(file.filename)) {
+                            changedStyles.push(file.filename);
+                        }
+                    });
+
                     window.__APP_REMOVED_SCRIPTS__ = state.removedScripts;
                     state.commit = latest.sha;
                     state.checkedAt = now;
                     saveState();
 
-                    if (changedScripts.length || indexChanged) {
+                    if (changedScripts.length || changedStyles.length || indexChanged) {
                         console.info("[App updates] Applying repository changes.", {
                             scripts: changedScripts,
+                            stylesheets: changedStyles,
                             indexChanged: indexChanged
                         });
                         try {
-                            await clearCachedScripts(changedScripts.map(function (file) {
+                            await clearCachedAssets(changedScripts.map(function (file) {
                                 return file.replace(/ \(removed\)$/, "");
-                            }));
+                            }).concat(changedStyles));
                         } catch (cacheError) {
                             console.warn("[App updates] Could not remove old script cache entries.", cacheError);
                         }
