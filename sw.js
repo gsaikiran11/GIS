@@ -4,7 +4,7 @@
 // ============================================================
 //
 // Scope:
-//   /GIS/
+//   The current GitHub Pages project path (for example /GIS/ or /GIS1/).
 //
 // Designed for:
 //   ✔ QGIS2Web
@@ -26,7 +26,8 @@
 // 1. CONFIGURATION
 // ------------------------------------------------------------
 
-const APP_PREFIX = "GIS";
+const APP_ROOT = new URL(".", self.location.href).pathname;
+const APP_PREFIX = APP_ROOT.split("/").filter(Boolean).pop() || "GIS";
 
 // IMPORTANT:
 // Change this version whenever you make a major structural
@@ -35,12 +36,9 @@ const APP_PREFIX = "GIS";
 // Example:
 // v1 → v2 → v3
 //
-const VERSION = "v5";
+const VERSION = "v7";
 
 const CACHE_NAME = `${APP_PREFIX}-${VERSION}`;
-
-const APP_ROOT = "/GIS/";
-
 
 // ------------------------------------------------------------
 // 2. APPLICATION SHELL
@@ -54,39 +52,39 @@ const APP_ROOT = "/GIS/";
 // requested by the application.
 //
 const PRECACHE = [
-    "/GIS/",
-    "/GIS/index.html",
-    "/GIS/js/0. app.js",
-    "/GIS/js/1. Measure Tool.js",
-    "/GIS/js/2. Geolocate.js",
-    "/GIS/js/3. Layer Styling.js",
-    "/GIS/js/4. Add Map Services.js",
-    "/GIS/js/5. Advanced Search.js",
-    "/GIS/js/6. Multi-Polygon Sub Division Tool.js",
-    "/GIS/js/7. Export.js",
-    "/GIS/js/8. Co-ordinates.js",
-    "/GIS/js/9. GIS Import tool.js",
-    "/GIS/js/10. North.js",
-    "/GIS/js/11. Popup.js",
-    "/GIS/js/12. Parcel report tool.js",
-    "/GIS/js/13. bhunaksha-Adangal.js",
-    "/GIS/js/14. Attribute Join.js",
-    "/GIS/js/15. shapefile-repair-tool.js",
-    "/GIS/js/16. topology-error-tool.js",
-    "/GIS/js/team-tracker-config.js",
-    "/GIS/js/17. Team Tracker.js",
-    "/GIS/js/DRAGGABLE CONTROL POSITION MANAGER.js",
-    "/GIS/css/style.css",
-    "/GIS/manifest.webmanifest",
-    "/GIS/icons/image_192x192.png",
-    "/GIS/icons/image_512x512.png",
+    "",
+    "index.html",
+    "js/0. app.js",
+    "js/1. Measure Tool.js",
+    "js/2. Geolocate.js",
+    "js/3. Layer Styling.js",
+    "js/4. Add Map Services.js",
+    "js/5. Advanced Search.js",
+    "js/6. Multi-Polygon Sub Division Tool.js",
+    "js/7. Export.js",
+    "js/8. Co-ordinates.js",
+    "js/9. GIS Import tool.js",
+    "js/10. North.js",
+    "js/11. Popup.js",
+    "js/12. Parcel report tool.js",
+    "js/13. bhunaksha-Adangal.js",
+    "js/14. Attribute Join.js",
+    "js/15. shapefile-repair-tool.js",
+    "js/16. topology-error-tool.js",
+    "js/team-tracker-config.js",
+    "js/17. Team Tracker.js",
+    "js/DRAGGABLE CONTROL POSITION MANAGER.js",
+    "css/style.css",
+    "manifest.webmanifest",
+    "icons/image_192x192.png",
+    "icons/image_512x512.png",
     "https://cdn.jsdelivr.net/npm/proj4@2.19.10/dist/proj4.js",
     "https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.js",
     "https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css",
     "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js",
     "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css",
     "https://unpkg.com/pmtiles@4.3.0/dist/pmtiles.js"
-];
+].map(resource => /^https?:\/\//i.test(resource) ? resource : APP_ROOT + resource);
 
 // Parcel data is cached by the Adangal tool in IndexedDB. Keep live API
 // responses network-only so offline map caches do not accumulate stale copies.
@@ -539,7 +537,7 @@ async function networkFirstHTML(request) {
         // Fallback to application shell.
         const fallback =
             await cache.match(
-                "/GIS/index.html"
+                APP_ROOT + "index.html"
             );
 
 
