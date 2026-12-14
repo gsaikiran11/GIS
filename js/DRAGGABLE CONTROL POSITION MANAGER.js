@@ -29,6 +29,7 @@
     const THEME_PANEL_SELECTOR = ':is(.tm-tool-panel,#tool-manager-panel,#stage14-panel,#dynamic-style-editor-panel,#stage16-map-services-panel,#stage6-search-panel,#msd-panel,#stage17-export-panel,#gis-import-panel,#wms-shp-repair-panel,#wms-topology-panel,#jat-panel,#bhunaksha-compact-tool .bn-panel,.prt-panel,#lm3-panel,.s16-root)';
     const THEME_LAUNCHER_SELECTOR = ':is(.map-tool-launcher:not(.ol-zoom),.ol-zoom button,#stage14-control,#stage14-measure-button,#stage6-search-button,#btn-search,#dynamic-style-open-button,.dynamic-style-control,#msd-toggle-btn,#lm3-btn.layer-switcher,.stage15-north-symbol,.ol-refresh-button,.ol-full-screen button)';
     const PANEL_THEMES = {
+        original: {},
         sunlight: { scheme:'light', panel:'#ffffff', surface:'#f1f5fa', hover:'#e2ebf7', text:'#172033', muted:'#344054', border:'#52647c', soft:'#c0cad8', accent:'#0b57d0', header:'#dceaff', headerText:'#102a56', success:'#e3f5e9', successText:'#14532d', danger:'#fde7e7', dangerText:'#7f1d1d', warning:'#fff2d6', warningText:'#713f12', launcher:'#ffffff', launcherText:'#172033', launcherBorder:'#52647c' },
         'high-contrast': { scheme:'light', panel:'#ffffff', surface:'#f1f3f6', hover:'#dce7f5', text:'#000000', muted:'#1f2937', border:'#26364a', soft:'#64748b', accent:'#003ca6', header:'#d9e7ff', headerText:'#071b3a', success:'#dcfce7', successText:'#064e3b', danger:'#fee2e2', dangerText:'#7f1d1d', warning:'#fef3c7', warningText:'#713f12', launcher:'#ffffff', launcherText:'#000000', launcherBorder:'#111827' },
         dark: { scheme:'dark', panel:'#101722', surface:'#1b2636', hover:'#2a3a50', text:'#f8fafc', muted:'#cbd5e1', border:'#64748b', soft:'#3b4b60', accent:'#91b7ff', header:'#202d41', headerText:'#ffffff', success:'#173f2e', successText:'#d1fae5', danger:'#51292d', dangerText:'#ffe1e1', warning:'#49391d', warningText:'#ffedbd', launcher:'#202d41', launcherText:'#ffffff', launcherBorder:'#71839b' },
@@ -39,14 +40,23 @@
     let panelThemeStyle = null;
 
     function applyPanelTheme(theme, persist) {
-        if (!PANEL_THEMES[theme]) theme = 'sunlight';
-        const colors = PANEL_THEMES[theme];
-        const dark = colors.scheme === 'dark';
-        document.documentElement.setAttribute('data-tool-panel-theme', theme);
+        if (!Object.prototype.hasOwnProperty.call(PANEL_THEMES, theme)) theme = 'sunlight';
         if (themeSelect && themeSelect.value !== theme) themeSelect.value = theme;
         if (persist !== false) {
             try { localStorage.setItem(THEME_KEY, theme); } catch (error) {}
         }
+        if (theme === 'original') {
+            if (panelThemeStyle) {
+                panelThemeStyle.remove();
+                panelThemeStyle = null;
+            }
+            document.documentElement.removeAttribute('data-tool-panel-theme');
+            return;
+        }
+
+        const colors = PANEL_THEMES[theme];
+        const dark = colors.scheme === 'dark';
+        document.documentElement.setAttribute('data-tool-panel-theme', theme);
         if (!panelThemeStyle) {
             panelThemeStyle = document.createElement('style');
             panelThemeStyle.id = 'map-tool-panel-theme-overrides';
@@ -2163,6 +2173,7 @@ body.drag-edit-mode #drag-mode-banner {
             <div class="tm-theme-row">
                 <label for="tm-theme-select">Tool panel theme</label>
                 <select id="tm-theme-select" aria-label="Tool panel theme">
+                    <option value="original">Original theme</option>
                     <option value="sunlight">Sunlight</option>
                     <option value="dark">Dark</option>
                     <option value="ocean">Ocean</option>
