@@ -52,7 +52,6 @@
             // First check compares changes made after this deployed baseline.
             var initialCommit = "68bd4b1ce29a8ba2d958c7e55b1cfea2095cbc08";
             var updateStateKey = "web-map-survey-repo-update-v1";
-            var checkInterval = 7 * 24 * 60 * 60 * 1000;
             var retryInterval = 60 * 60 * 1000;
             var scripts = [
                 "js/0. app.js",
@@ -181,7 +180,6 @@
                     if (latest.sha === state.commit) {
                         state.checkedAt = now;
                         saveState();
-                        scheduleCheck(checkInterval);
                         return;
                     }
 
@@ -251,7 +249,6 @@
                         return;
                     }
 
-                    scheduleCheck(checkInterval);
                 } catch (error) {
                     console.warn("[App updates] Update check failed; will retry.", error);
                     scheduleCheck(retryInterval);
