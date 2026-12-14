@@ -2049,6 +2049,16 @@ body.drag-edit-mode #drag-mode-banner {
     body [id$="-panel" i],
     body > [id="panel" i] {
         max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+        min-height: 0 !important;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    body [id$="-panel" i] :is(.s17-body, .dse-body, .s6-body),
+    body > [id="panel" i] :is(.s17-body, .dse-body, .s6-body) {
+        min-height: 0 !important;
+        max-height: calc(100dvh - 96px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+        overflow-y: auto !important;
         overscroll-behavior: contain;
         -webkit-overflow-scrolling: touch;
     }
