@@ -509,7 +509,7 @@ function installStyles() {
 
             left: 12px;
 
-            z-index: 21474 !important;
+            z-index: 18000 !important;
 
             display: flex;
 
@@ -2307,7 +2307,7 @@ function installStyles() {
 
     // Force this tool above ordinary map controls and custom survey panels.
     // Inline !important protects it from later stylesheet rules.
-    searchButton.style.setProperty("z-index", "21474", "important");
+    searchButton.style.setProperty("z-index", "18000", "important");
     panel.style.setProperty("z-index", "21474", "important");
     searchButton.style.setProperty("position", "fixed", "important");
     panel.style.setProperty("position", "fixed", "important");
