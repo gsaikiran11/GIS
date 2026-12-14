@@ -2091,3 +2091,126 @@ body.drag-edit-mode #drag-mode-banner {
         padding-left: 6px !important;
     }
 }
+
+@media (max-width: 600px) {
+    body :is(#lm3-panel, #stage14-panel, #dynamic-style-editor-panel, #stage16-map-services-panel, #stage6-search-panel, #msd-panel, #stage17-export-panel, #gis-import-panel, #wms-shp-repair-panel, #wms-topology-panel, #jat-panel, #bhunaksha-compact-tool .bn-panel, .prt-panel, .tm-tool-panel):not(.tm-panel-minimized) {
+        max-width: calc(100vw - 16px) !important;
+        max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+        overflow: auto !important;
+        border-radius: 14px !important;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    body :is(#lm3-panel, #stage14-panel, #dynamic-style-editor-panel, #stage16-map-services-panel, #stage6-search-panel, #msd-panel, #stage17-export-panel, #gis-import-panel, #wms-shp-repair-panel, #wms-topology-panel, #jat-panel, #bhunaksha-compact-tool .bn-panel, .prt-panel, .tm-tool-panel) {
+        font-family: var(--ui-font) !important;
+        font-size: 11.5px !important;
+        line-height: 1.4 !important;
+    }
+
+    body :is(#lm3-panel, #stage14-panel, #dynamic-style-editor-panel, #stage16-map-services-panel, #stage6-search-panel, #msd-panel, #stage17-export-panel, #gis-import-panel, #wms-shp-repair-panel, #wms-topology-panel, #jat-panel, #bhunaksha-compact-tool .bn-panel, .prt-panel, .tm-tool-panel) :is(p, label, b, strong, span, div, li, td, th, legend, output) {
+        font-family: inherit !important;
+        font-size: 11.5px !important;
+        line-height: 1.35 !important;
+    }
+
+    body :is(#lm3-panel, #stage14-panel, #dynamic-style-editor-panel, #stage16-map-services-panel, #stage6-search-panel, #msd-panel, #stage17-export-panel, #gis-import-panel, #wms-shp-repair-panel, #wms-topology-panel, #jat-panel, #bhunaksha-compact-tool .bn-panel, .prt-panel, .tm-tool-panel) :is(h1, h2, h3, h4, [class*="title"], [class$="-name"]) {
+        font-size: 14px !important;
+        line-height: 1.25 !important;
+    }
+
+    body :is(#lm3-panel, #stage14-panel, #dynamic-style-editor-panel, #stage16-map-services-panel, #stage6-search-panel, #msd-panel, #stage17-export-panel, #gis-import-panel, #wms-shp-repair-panel, #wms-topology-panel, #jat-panel, #bhunaksha-compact-tool .bn-panel, .prt-panel, .tm-tool-panel) :is(.tm-panel-header, .s14-head, .dse-head, .stage16-header, .s6-header, .mh, .s17-head, .gis-imp-head, .prt-panel-header, .bn-header, .wte-head, #jat-header, .lm3-ph) {
+        min-height: 44px !important;
+        padding: 8px 11px !important;
+        gap: 8px !important;
+        font-size: 13px !important;
+        line-height: 1.25 !important;
+    }
+
+    body :is(#lm3-panel, #stage14-panel, #dynamic-style-editor-panel, #stage16-map-services-panel, #stage6-search-panel, #msd-panel, #stage17-export-panel, #gis-import-panel, #wms-shp-repair-panel, #wms-topology-panel, #jat-panel, #bhunaksha-compact-tool .bn-panel, .prt-panel, .tm-tool-panel) :is(.tm-panel-header, .s14-head, .dse-head, .stage16-header, .s6-header, .mh, .s17-head, .gis-imp-head, .prt-panel-header, .bn-header, .wte-head, #jat-header, .lm3-ph) :is(h1, h2, h3, h4, b, strong, [class*="title"]) {
+        font-size: 13px !important;
+        line-height: 1.25 !important;
+    }
+
+    body :is(#lm3-panel, #stage14-panel, #dynamic-style-editor-panel, #stage16-map-services-panel, #stage6-search-panel, #msd-panel, #stage17-export-panel, #gis-import-panel, #wms-shp-repair-panel, #wms-topology-panel, #jat-panel, #bhunaksha-compact-tool .bn-panel, .prt-panel, .tm-tool-panel) :is(.tm-panel-header, .s14-head, .dse-head, .stage16-header, .s6-header, .mh, .s17-head, .gis-imp-head, .prt-panel-header, .bn-header, .wte-head, #jat-header, .lm3-ph) :is(svg, img) {
+        width: 18px !important;
+        height: 18px !important;
+        max-width: 18px !important;
+        max-height: 18px !important;
+        flex: 0 0 18px !important;
+        object-fit: contain;
+    }
+
+    body :is(#lm3-panel, #stage14-panel, #dynamic-style-editor-panel, #stage16-map-services-panel, #stage6-search-panel, #msd-panel, #stage17-export-panel, #gis-import-panel, #wms-shp-repair-panel, #wms-topology-panel, #jat-panel, #bhunaksha-compact-tool .bn-panel, .prt-panel, .tm-tool-panel) button:not(.tm-manager-minimize):not(.tm-manager-close):not(.tm-panel-close-control):not(.sd-action-btn):not(.mn):not(.lm3-ph-close) {
+        min-height: 36px !important;
+        padding: 7px 9px !important;
+        border-radius: 8px !important;
+        font-family: var(--ui-font) !important;
+        font-size: 12px !important;
+        line-height: 1.25 !important;
+    }
+
+    body :is(#lm3-panel, #stage14-panel, #dynamic-style-editor-panel, #stage16-map-services-panel, #stage6-search-panel, #msd-panel, #stage17-export-panel, #gis-import-panel, #wms-shp-repair-panel, #wms-topology-panel, #jat-panel, #bhunaksha-compact-tool .bn-panel, .prt-panel, .tm-tool-panel) :is(.tm-manager-minimize, .tm-manager-close, .tm-panel-close-control, .s14-close, .dse-close, .s17-close, .wsr-close, .wte-close, .prt-panel-close, #jat-close) {
+        min-width: 36px !important;
+        min-height: 36px !important;
+        font-size: 20px !important;
+        line-height: 1 !important;
+    }
+
+    body :is(#lm3-panel, #stage14-panel, #dynamic-style-editor-panel, #stage16-map-services-panel, #stage6-search-panel, #msd-panel, #stage17-export-panel, #gis-import-panel, #wms-shp-repair-panel, #wms-topology-panel, #jat-panel, #bhunaksha-compact-tool .bn-panel, .prt-panel, .tm-tool-panel) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+        min-height: 38px !important;
+        font-family: var(--ui-font) !important;
+        font-size: 16px !important;
+        line-height: 1.35 !important;
+    }
+
+    body :is(#lm3-panel, #stage14-panel, #dynamic-style-editor-panel, #stage16-map-services-panel, #stage6-search-panel, #msd-panel, #stage17-export-panel, #gis-import-panel, #wms-shp-repair-panel, #wms-topology-panel, #jat-panel, #bhunaksha-compact-tool .bn-panel, .prt-panel, .tm-tool-panel) :is(.s17-body, .dse-body, .s6-body, .s14-body, .gis-imp-body, .stage16-tab-content, .wte-body, .prt-panel-body, .wsr-body, #jat-content) {
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    body #jat-panel.tm-tool-panel:not(.tm-panel-minimized) {
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
+    }
+
+    body #jat-panel.tm-tool-panel #jat-content {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    body .map-tool-launcher:not(.ol-zoom),
+    body .map-tool-launcher.ol-zoom button,
+    body #toolbar-toggle,
+    body #stage6-search-button,
+    body #btn-search,
+    body #msd-toggle-btn,
+    body #stage14-measure-button,
+    body #dynamic-style-open-button {
+        width: 44px !important;
+        height: 44px !important;
+        min-width: 44px !important;
+        min-height: 44px !important;
+        border-radius: 10px !important;
+        border: 1px solid var(--ui-border) !important;
+        background: var(--ui-bg) !important;
+        color: var(--ui-text) !important;
+        box-shadow: var(--ui-shadow-sm) !important;
+        font-family: var(--ui-font) !important;
+        font-size: 18px !important;
+    }
+
+    body :is(.map-tool-launcher, #toolbar-toggle, #stage6-search-button, #btn-search, #msd-toggle-btn, #stage14-measure-button, #dynamic-style-open-button) :is(svg, img) {
+        width: 20px !important;
+        height: 20px !important;
+        max-width: 20px !important;
+        max-height: 20px !important;
+        object-fit: contain;
+    }
+}
