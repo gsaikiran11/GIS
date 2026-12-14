@@ -1961,13 +1961,11 @@ body.drag-edit-mode #drag-mode-banner {
 
 /* Keep tool panels and dialogs inside the visible mobile viewport. Tool
    scripts create these as top-level body children with their own positioning. */
-@media (max-width: 900px) {
-    body > [id*="panel" i],
-    body > [class*="panel" i],
+@media (max-width: 1024px) {
+    body [id$="-panel" i],
+    body > [id="panel" i],
     body > [id*="dialog" i],
-    body > [class*="dialog" i],
     body > [id*="modal" i],
-    body > [class*="modal" i],
     body > [role="dialog"],
     body > [aria-modal="true"] {
         position: fixed !important;
@@ -1989,11 +1987,21 @@ body.drag-edit-mode #drag-mode-banner {
         -webkit-overflow-scrolling: touch;
     }
 
-    body > [id*="modal" i] :is([id*="dialog" i], [class*="dialog" i], [class*="modal" i], [role="dialog"]),
-    body > [class*="modal" i] :is([id*="dialog" i], [class*="dialog" i], [class*="modal" i], [role="dialog"]) {
+    body > [id*="modal" i] :is([id*="dialog" i], [class*="dialog" i], [class*="modal" i], [role="dialog"]) {
         max-width: 100% !important;
         max-height: calc(100dvh - 32px) !important;
         box-sizing: border-box !important;
         overflow: auto !important;
+    }
+
+    body [id$="-panel" i] *,
+    body > [id="panel" i] * {
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+    body [id$="-panel" i] :is(input, select, textarea),
+    body > [id="panel" i] :is(input, select, textarea) {
+        max-width: 100%;
     }
 }
