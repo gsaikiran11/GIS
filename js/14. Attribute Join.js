@@ -985,6 +985,7 @@
 
         if (!joinPairs.length) {
             const empty = document.createElement("div");
+            empty.className = "jat-empty-pairs";
 
             empty.textContent = importedHeaders.length
                 ? "No join fields added. Tap + Add join field to choose the fields manually."
