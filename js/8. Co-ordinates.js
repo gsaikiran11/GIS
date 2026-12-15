@@ -7,11 +7,7 @@
 // Mobile-First | Tool Manager Handshake | z-index 55000
 //
 // COORDINATE PIPELINE:
-//   Map View = EPSG:3857 (Web Mercator)
-//   → ol.proj.transform() via proj4
-//   → EPSG:4326 (WGS84 Lat/Lon)
-//   → EPSG:32643 (UTM Zone 43N)
-//   → EPSG:32644 (UTM Zone 44N)
+//   Map View CRS → ol.proj.transform() → WGS84 / UTM / Web Mercator
 //
 // SNAPPING:
 //   Vertex priority: 8px | Edge tolerance: 15px
@@ -66,7 +62,9 @@
         lastC: null,
         popupBlocked: false,
         popupKillTimer: null,
-        snapEnabled: true
+        snapEnabled: true,
+        mapProjection: null,
+        lastProjectionError: null
     };
 
     // --------------------------------------------------------
@@ -88,6 +86,21 @@
     function txf(c, from, to) {
         return ol.proj.transform(c, from, to);
     }
+
+    function getMapProjection() {
+        var view = map && map.getView();
+        var projection = view && view.getProjection();
+        if (!projection) throw new Error("The map view has no active projection.");
+        return projection;
+    }
+
+    function projectionCode(projection) {
+        return projection && typeof projection.getCode === "function"
+            ? projection.getCode()
+            : String(projection || "");
+    }
+
+    S.mapProjection = getMapProjection();
 
     function dd2dms(dd) {
         var neg = dd < 0;
@@ -280,7 +293,7 @@
         '  <span class="s16-bic">📍</span>',
         '  <div class="s16-bd">',
         '    <div class="s16-brow">',
-        '      <span class="s16-blb">UTM</span>',
+        '      <span class="s16-blb" id="s16maplbl" title="Current map CRS">MAP</span>',
         '      <span class="s16-bvl" id="s16bu">E:— N:—</span>',
         '    </div>',
         '    <div class="s16-brow">',
@@ -301,10 +314,11 @@
         '    <div class="s16-pan" id="s16pc">',
         '      <label class="s16-flb">Input System</label>',
         '      <select class="s16-fsl" id="s16cf">',
+        '        <option value="map" selected>Current map CRS</option>',
         '        <option value="ll">Lat, Lon (WGS84)</option>',
         '        <option value="utm43">E, N (UTM 43N)</option>',
         '        <option value="utm44">E, N (UTM 44N)</option>',
-        '        <option value="merc">X, Y (EPSG:3857)</option>',
+        '        <option value="merc">X, Y (Web Mercator · EPSG:3857)</option>',
         '        <option value="dms">DMS (Deg Min Sec)</option>',
         '      </select>',
         '      <div id="s16cdd">',
@@ -374,8 +388,10 @@
     var tboxEl = document.getElementById("s16tx");
     var buEl = document.getElementById("s16bu");
     var blEl = document.getElementById("s16bl");
+    var mapCrsLabelEl = document.getElementById("s16maplbl");
 
     var cfEl = document.getElementById("s16cf");
+    var mapCrsOption = cfEl.querySelector('option[value="map"]');
     var cddEl = document.getElementById("s16cdd");
     var cdmEl = document.getElementById("s16cdm");
     var c1El = document.getElementById("s16c1");
@@ -400,6 +416,17 @@
     var prDiv = document.getElementById("s16pr");
     var snapToggle = document.getElementById("s16snapt");
     var snapSw = document.getElementById("s16snapsw");
+
+    function updateMapCrsLabel() {
+        var projection = getMapProjection();
+        var code = projectionCode(projection);
+        mapCrsOption.textContent = "Current map CRS (" + code + ")";
+        mapCrsLabelEl.textContent = "MAP";
+        mapCrsLabelEl.title = "Map coordinates in " + code;
+        buEl.title = "Map coordinates in " + code;
+    }
+
+    updateMapCrsLabel();
 
     var stopP = function (e) { e.stopPropagation(); };
     [cfEl, c1El, c2El, d1, d2, d3, d4, d5, d6, utSel, uvInp, ufSel].forEach(function (el) {
@@ -702,19 +729,37 @@
     // --------------------------------------------------------
     // COMPACT BAR UPDATE
     // --------------------------------------------------------
-    function updateBar(c) {
+    function updateBar(c, coordinateProjection) {
         if (!c || c.length < 2) return;
-        S.lastC = c;
+        var projection = coordinateProjection || getMapProjection();
+        var code = projectionCode(projection);
+        var mapCoordinate = [c[0], c[1]];
+        S.lastC = mapCoordinate;
         try {
-            var utm = txf(c, "EPSG:3857", "EPSG:32643");
-            var ll = txf(c, "EPSG:3857", "EPSG:4326");
-            buEl.textContent = "E:" + utm[0].toFixed(2) + " N:" + utm[1].toFixed(2);
+            var digits = projection.getUnits && projection.getUnits() === "degrees" ? 6 : 2;
+            var utm = txf(mapCoordinate, projection, "EPSG:32643");
+            var ll = txf(mapCoordinate, projection, "EPSG:4326");
+            buEl.textContent = "X:" + mapCoordinate[0].toFixed(digits) +
+                " Y:" + mapCoordinate[1].toFixed(digits);
             blEl.textContent = ll[1].toFixed(6) + "\u00B0N " + ll[0].toFixed(6) + "\u00B0E";
             window.stage16LastCoordinate = {
+                map: {
+                    projection: code,
+                    x: mapCoordinate[0],
+                    y: mapCoordinate[1]
+                },
                 utm43n: { easting: utm[0], northing: utm[1] },
                 latlon: { latitude: ll[1], longitude: ll[0] }
             };
-        } catch (e) {}
+            S.lastProjectionError = null;
+        } catch (error) {
+            buEl.textContent = "CRS error";
+            blEl.textContent = "Coordinates unavailable";
+            if (S.lastProjectionError !== code) {
+                console.error("[Coordinate HUD] Could not transform coordinates for " + code + ".", error);
+            }
+            S.lastProjectionError = code;
+        }
     }
 
     // --------------------------------------------------------
@@ -771,7 +816,7 @@
         } else if (m === "utm43" || m === "utm44") {
             c1El.placeholder = "Easting";
             c2El.placeholder = "Northing";
-        } else if (m === "merc") {
+        } else if (m === "map" || m === "merc") {
             c1El.placeholder = "X";
             c2El.placeholder = "Y";
         }
@@ -787,15 +832,17 @@
                 var lat = dms2dd(parseFloat(d1.value) || 0, parseFloat(d2.value) || 0, parseFloat(d3.value) || 0);
                 var lon = dms2dd(parseFloat(d4.value) || 0, parseFloat(d5.value) || 0, parseFloat(d6.value) || 0);
                 if (!lat && !lon) { showToast("⚠ Enter DMS values"); return; }
-                c3 = txf([lon, lat], "EPSG:4326", "EPSG:3857");
+                c3 = txf([lon, lat], "EPSG:4326", getMapProjection());
             } else {
                 var v1 = parseFloat(c1El.value);
                 var v2 = parseFloat(c2El.value);
                 if (isNaN(v1) || isNaN(v2)) { showToast("⚠ Enter valid numbers"); return; }
-                if (m === "ll") c3 = txf([v2, v1], "EPSG:4326", "EPSG:3857");
-                else if (m === "utm43") c3 = txf([v1, v2], "EPSG:32643", "EPSG:3857");
-                else if (m === "utm44") c3 = txf([v1, v2], "EPSG:32644", "EPSG:3857");
-                else c3 = [v1, v2];
+                var targetProjection = getMapProjection();
+                if (m === "map") c3 = [v1, v2];
+                else if (m === "ll") c3 = txf([v2, v1], "EPSG:4326", targetProjection);
+                else if (m === "utm43") c3 = txf([v1, v2], "EPSG:32643", targetProjection);
+                else if (m === "utm44") c3 = txf([v1, v2], "EPSG:32644", targetProjection);
+                else c3 = txf([v1, v2], "EPSG:3857", targetProjection);
             }
             renderConv(c3);
         } catch (err) {
@@ -810,11 +857,34 @@
     });
 
     function renderConv(c3) {
-        var ll = txf(c3, "EPSG:3857", "EPSG:4326");
-        var u43 = txf(c3, "EPSG:3857", "EPSG:32643");
-        var u44 = txf(c3, "EPSG:3857", "EPSG:32644");
+        var mapProjection = getMapProjection();
+        var mapCode = projectionCode(mapProjection);
+        var merc = txf(c3, mapProjection, "EPSG:3857");
+        var ll = txf(c3, mapProjection, "EPSG:4326");
+        var u43 = txf(c3, mapProjection, "EPSG:32643");
+        var u44 = txf(c3, mapProjection, "EPSG:32644");
         var latD = dd2dms(ll[1]);
         var lonD = dd2dms(ll[0]);
+        var webRows = [
+            {
+                n: "Map (" + mapCode + ")",
+                v: c3[0].toFixed(2) + ", " + c3[1].toFixed(2),
+                c: c3[0].toFixed(2) + ", " + c3[1].toFixed(2)
+            }
+        ];
+        if (mapCode !== "EPSG:3857") {
+            webRows.push({
+                n: "3857",
+                v: merc[0].toFixed(2) + ", " + merc[1].toFixed(2),
+                c: merc[0].toFixed(2) + ", " + merc[1].toFixed(2)
+            });
+        }
+        webRows.push({
+            n: "Google Maps",
+            v: "Open \u2192",
+            c: "https://maps.google.com/?q=" + ll[1].toFixed(6) + "," + ll[0].toFixed(6),
+            link: true
+        });
 
         var groups = [
             {
@@ -840,10 +910,7 @@
             },
             {
                 title: "WEB / LINKS",
-                rows: [
-                    { n: "3857", v: c3[0].toFixed(2) + ", " + c3[1].toFixed(2), c: c3[0].toFixed(2) + ", " + c3[1].toFixed(2) },
-                    { n: "Google Maps", v: "Open \u2192", c: "https://maps.google.com/?q=" + ll[1].toFixed(6) + "," + ll[0].toFixed(6), link: true }
-                ]
+                rows: webRows
             }
         ];
 
@@ -1051,22 +1118,37 @@
     function renderPick(c3) {
         if (!c3) { prDiv.innerHTML = ""; return; }
 
-        var ll = txf(c3, "EPSG:3857", "EPSG:4326");
-        var u43 = txf(c3, "EPSG:3857", "EPSG:32643");
-        var u44 = txf(c3, "EPSG:3857", "EPSG:32644");
+        var mapProjection = getMapProjection();
+        var mapCode = projectionCode(mapProjection);
+        var merc = txf(c3, mapProjection, "EPSG:3857");
+        var ll = txf(c3, mapProjection, "EPSG:4326");
+        var u43 = txf(c3, mapProjection, "EPSG:32643");
+        var u44 = txf(c3, mapProjection, "EPSG:32644");
         var latD = dd2dms(ll[1]);
         var lonD = dd2dms(ll[0]);
 
         var snapNote = S.isSnapped ? '<div class="s16-snap-info">🧲 Snapped to feature</div>' : '';
 
         var items = [
+            { l: "Map CRS (" + mapCode + ")", v: c3[0].toFixed(2) + ", " + c3[1].toFixed(2), c: c3[0].toFixed(2) + ", " + c3[1].toFixed(2) },
             { l: "UTM 43N", v: "E: " + u43[0].toFixed(3) + "<br>N: " + u43[1].toFixed(3), c: u43[0].toFixed(3) + ", " + u43[1].toFixed(3) },
             { l: "UTM 44N", v: "E: " + u44[0].toFixed(3) + "<br>N: " + u44[1].toFixed(3), c: u44[0].toFixed(3) + ", " + u44[1].toFixed(3) },
             { l: "Decimal Degrees", v: ll[1].toFixed(8) + "\u00B0, " + ll[0].toFixed(8) + "\u00B0", c: ll[1].toFixed(8) + ", " + ll[0].toFixed(8) },
-            { l: "DMS", v: fmtDms(latD, false) + "<br>" + fmtDms(lonD, true), c: fmtDms(latD, false) + ", " + fmtDms(lonD, true) },
-            { l: "EPSG:3857", v: c3[0].toFixed(2) + ", " + c3[1].toFixed(2), c: c3[0].toFixed(2) + ", " + c3[1].toFixed(2) },
-            { l: "Google Maps", v: "Open \u2192", c: "https://maps.google.com/?q=" + ll[1].toFixed(6) + "," + ll[0].toFixed(6), link: true }
+            { l: "DMS", v: fmtDms(latD, false) + "<br>" + fmtDms(lonD, true), c: fmtDms(latD, false) + ", " + fmtDms(lonD, true) }
         ];
+        if (mapCode !== "EPSG:3857") {
+            items.push({
+                l: "Web Mercator (EPSG:3857)",
+                v: merc[0].toFixed(2) + ", " + merc[1].toFixed(2),
+                c: merc[0].toFixed(2) + ", " + merc[1].toFixed(2)
+            });
+        }
+        items.push({
+            l: "Google Maps",
+            v: "Open \u2192",
+            c: "https://maps.google.com/?q=" + ll[1].toFixed(6) + "," + ll[0].toFixed(6),
+            link: true
+        });
 
         var html = snapNote;
         items.forEach(function (r) {
@@ -1120,6 +1202,71 @@
     // ========================================================
     // CURSOR TRACKING
     // ========================================================
+    function reprojectOverlayLayer(layer, sourceProjection, targetProjection) {
+        if (!layer) return;
+        var source = layer.getSource();
+        if (!source || typeof source.getFeatures !== "function") return;
+
+        var updates = source.getFeatures().map(function (feature) {
+            var geometry = feature.getGeometry();
+            return geometry
+                ? { feature: feature, geometry: geometry.clone().transform(sourceProjection, targetProjection) }
+                : null;
+        }).filter(Boolean);
+
+        updates.forEach(function (item) {
+            item.feature.setGeometry(item.geometry);
+        });
+    }
+
+    function handleMapProjectionChange() {
+        var nextProjection = getMapProjection();
+        var previousProjection = S.mapProjection || nextProjection;
+        var previousCode = projectionCode(previousProjection);
+        var nextCode = projectionCode(nextProjection);
+        updateMapCrsLabel();
+
+        if (previousCode === nextCode) {
+            S.mapProjection = nextProjection;
+            return;
+        }
+
+        if (S.pickerActive) cancelPick();
+
+        try {
+            var lastCoordinate = S.lastC
+                ? txf(S.lastC, previousProjection, nextProjection)
+                : null;
+            var pickedCoordinate = S.pickerCoord
+                ? txf(S.pickerCoord, previousProjection, nextProjection)
+                : null;
+
+            reprojectOverlayLayer(S.pinLayer, previousProjection, nextProjection);
+            reprojectOverlayLayer(S.snapLayer, previousProjection, nextProjection);
+
+            S.mapProjection = nextProjection;
+            S.pickerCoord = pickedCoordinate;
+
+            if (lastCoordinate) updateBar(lastCoordinate, nextProjection);
+            if (pickedCoordinate) renderPick(pickedCoordinate);
+        } catch (error) {
+            S.mapProjection = nextProjection;
+            S.lastC = null;
+            S.pickerCoord = null;
+            clearPin();
+            clearSnapIndicator();
+            prDiv.innerHTML = "";
+            buEl.textContent = "CRS error";
+            blEl.textContent = "Coordinates unavailable";
+            console.error(
+                "[Coordinate HUD] Could not update stored coordinates after a map CRS change.",
+                error
+            );
+        }
+    }
+
+    map.on("change:view", handleMapProjectionChange);
+
     map.on("pointermove", function (evt) {
         if (!S.pickerActive) updateBar(evt.coordinate);
     });
@@ -1130,7 +1277,7 @@
         if (!S.pickerActive) updateBar(evt.coordinate);
     });
 
-    updateBar(map.getView().getCenter());
+    updateBar(map.getView().getCenter(), getMapProjection());
 
     // ========================================================
     // PUBLIC API
@@ -1199,7 +1346,7 @@
     })();
 
     console.log("✅ Stage 16 — Coordinate HUD v5.7 loaded");
-    console.log("   Pipeline: EPSG:3857 → proj4 → WGS84 / UTM43N / UTM44N");
+    console.log("   Pipeline: current map CRS → WGS84 / UTM43N / UTM44N / Web Mercator");
     console.log("   Snapping: vertex " + SNAP_VERTEX_PRIORITY + "px, edge " + SNAP_TOLERANCE_PX + "px");
 
 })();
