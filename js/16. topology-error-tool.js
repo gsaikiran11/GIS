@@ -32,6 +32,7 @@
         redo: '<svg viewBox="0 0 24 24"><path d="m15 7 5 5-5 5m5-5H10a6 6 0 0 0-6 6"/></svg>',
         previous: '<svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
         next: '<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
+        download: '<svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 17v4h16v-4"/></svg>',
         save: '<svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg>',
         cancel: '<svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg>',
         close: '<svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>'
@@ -317,6 +318,7 @@
 .wte-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-top:9px}
 .wte-download-button{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;width:auto;padding:0 11px;font-weight:700}
 .wte-icon.wte-download-button{width:auto;padding:0 11px}
+#wte-main-actions .wte-icon.wte-download-button{flex:0 0 100%;width:100%;min-height:36px;justify-content:center;white-space:nowrap}
 .wte-download-button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .wte-choice{min-width:150px;max-width:min(280px,60vw);min-height:34px;padding:5px 8px;border:1px solid var(--ui-border,#d7dce3);border-radius:6px;background:var(--ui-bg,#fff);color:var(--ui-text,#1d2430);font:inherit}
 .wte-crs-backdrop{position:fixed;inset:0;z-index:60000;display:grid;place-items:center;padding:16px;background:rgba(15,23,42,.48)}
@@ -359,7 +361,7 @@
         button.type = "button";
         button.title = CONFIG.name;
         button.setAttribute("aria-label", CONFIG.name);
-        button.textContent = "⌖";
+        button.textContent = "⚠️";
         document.body.appendChild(button);
 
         panel = document.createElement("section");
@@ -436,7 +438,7 @@
         var refreshButton = createButton("undo", "Refresh layer list");
         undoPanelButton = createButton("undo", "Undo the last saved correction");
         undoPanelButton.disabled = true;
-        downloadButton = createButton("save", "Download the latest saved corrections", "wte-icon wte-download-button");
+        downloadButton = createButton("download", "Download the latest saved corrections", "wte-icon wte-primary wte-download-button");
         downloadButton.appendChild(document.createTextNode("Download corrected layer"));
         downloadButton.disabled = true;
         panel.querySelector("#wte-main-actions").append(analyzeButton, removeAllErrorsButton, refreshButton, undoPanelButton, downloadButton);
@@ -2230,7 +2232,7 @@
         var descriptor = {
             id: CONFIG.id,
             name: CONFIG.name,
-            icon: "⌖",
+            icon: "⚠️",
             selector: "#" + CONFIG.buttonId,
             defaults: CONFIG.defaults,
             visible: true
