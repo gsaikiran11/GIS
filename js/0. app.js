@@ -58,7 +58,14 @@ const osmLayer = new ol.layer.Tile({
       center: ol.proj.transform([78, 15.8], "EPSG:4326", MAP_PROJECTION),
       zoom: 7,
     }),
-    controls: ol.control.defaults.defaults().extend([
+    controls: ol.control.defaults.defaults({ attribution: false }).extend([
+      new ol.control.Attribution({
+        collapsible: true,
+        collapsed: true,
+        label: "?",
+        collapseLabel: "×",
+        tipLabel: "Help and map credits",
+      }),
       new ol.control.ScaleLine(),
       new ol.control.FullScreen(),
       new ol.control.Control({
@@ -78,6 +85,200 @@ const osmLayer = new ol.layer.Tile({
       }),
     ]),
   });
+(function installMapHelpAndCredits() {
+  const attributionElement = document.querySelector(".ol-attribution");
+  const attributionButton = attributionElement?.querySelector("button");
+  const creditsList = attributionElement?.querySelector("ul");
+  if (!attributionElement || !attributionButton || !creditsList) {
+    console.error("[Map Help] Could not initialize the help and credits control.");
+    return;
+  }
+
+  const helpPanel = document.createElement("section");
+  helpPanel.id = "map-help-credits";
+  helpPanel.className = "ol-attribution-help";
+  helpPanel.setAttribute("role", "region");
+  helpPanel.setAttribute("aria-labelledby", "map-help-credits-title");
+  helpPanel.innerHTML = `
+    <h2 id="map-help-credits-title">Map Help &amp; Tool Guides</h2>
+    <p class="ol-attribution-help-hint">Select a tool name to expand its purpose and usage guide.</p>
+    <div id="map-help-tool-list" class="ol-attribution-help-tools"></div>
+    <h3 class="ol-attribution-help-credits-title">Map Credits</h3>
+  `;
+  helpPanel.appendChild(creditsList);
+  document.body.appendChild(helpPanel);
+  attributionButton.setAttribute("aria-label", "Toggle map help and credits");
+  attributionButton.setAttribute("aria-controls", helpPanel.id);
+
+  function positionHelpPanel() {
+    if (!helpPanel.classList.contains("is-open")) return;
+    const buttonRect = attributionButton.getBoundingClientRect();
+    const compactViewport = window.innerWidth <= 600 && window.innerHeight <= 520;
+    helpPanel.style.top = "auto";
+    helpPanel.style.bottom = "auto";
+    helpPanel.style.left = "8px";
+    const panelWidth = helpPanel.getBoundingClientRect().width;
+    const maxLeft = Math.max(8, window.innerWidth - panelWidth - 8);
+    const left = Math.max(8, Math.min(buttonRect.left, maxLeft));
+    helpPanel.style.left = `${left}px`;
+    if (compactViewport) {
+      helpPanel.style.top = `${buttonRect.bottom + 8}px`;
+    } else {
+      helpPanel.style.bottom = `${Math.max(8, window.innerHeight - buttonRect.top + 8)}px`;
+    }
+  }
+
+  attributionButton.addEventListener("click", () => {
+    window.requestAnimationFrame(() => {
+      const expanded = attributionButton.getAttribute("aria-expanded") === "true";
+      helpPanel.classList.toggle("is-open", expanded);
+      positionHelpPanel();
+    });
+  });
+  window.addEventListener("resize", positionHelpPanel);
+
+  const toolGuides = {
+    zoom: {
+      purpose: "Navigate the map and change its scale.",
+      steps: ["Use + or − to zoom.", "Drag to pan; on touchscreens, pinch to zoom."],
+    },
+    "tool-manager": {
+      purpose: "Show or hide map tools, adjust their positions, and choose a panel theme.",
+      steps: ["Open the gear button.", "Use the checkboxes to show or hide tools.", "Choose a panel theme, or open Positions to reposition controls and reset their layout."],
+    },
+    measure: {
+      purpose: "Measure distances and areas directly on the map.",
+      steps: ["Open Measure and press Measure.", "Click points on the map; segment lengths update as you draw, and 3 or more points also show area and perimeter.", "Press Finish when done. Choose length or area units as needed; use Undo or Clear to adjust the drawing."],
+    },
+    geolocate: {
+      purpose: "Center the map on your device's current location.",
+      steps: ["Press My Location.", "Allow location access when the browser asks.", "If prompted, enable device location services and try again."],
+    },
+    "style-btn": {
+      purpose: "Change how a map layer's features are drawn.",
+      steps: ["Open Style Editor and select a layer.", "Adjust the available fill, line, marker, or label settings.", "Apply the style and review it on the map."],
+    },
+    search: {
+      purpose: "Find parcels and features by their attributes.",
+      steps: ["Choose a searchable layer.", "Enter a parcel number, survey number, owner name, or another attribute value.", "Run the search and select a result to locate it on the map."],
+    },
+    msd: {
+      purpose: "Create subdivisions from a selected polygon or parcel.",
+      steps: ["Open Polygon Division and select the target polygon or parcel.", "Choose the division method and enter its requested measurements or counts.", "Review the proposed split before applying it."],
+    },
+    stage17: {
+      purpose: "Export vector features into common GIS formats.",
+      steps: ["Choose the layer and features to export.", "Select an output format and coordinate system; adjust any format-specific options.", "Press Export and save the generated file."],
+    },
+    import: {
+      purpose: "Load supported GIS files and tables into the map.",
+      steps: ["Open Import and choose or drop a supported file.", "Confirm any format or coordinate-system options shown.", "Check the imported layer in the Layer Switcher; use Style Editor if you want to change its appearance."],
+    },
+    "plot-report": {
+      purpose: "Design a plot report and export it as a PDF.",
+      steps: ["Open Plot Report Tool and choose the plot or map data.", "Arrange the report elements and configure the page or labels in the designer.", "Preview the layout, then generate the PDF."],
+    },
+    bhunaksha: {
+      purpose: "Cache and search Adangal land records by village and parcel.",
+      steps: ["In View, add search conditions and press Search Cache to look up locally cached records.", "If records are missing, open Cache, enter a Village Code and parcel range, then press Start; pause or stop the job as needed.", "Use Import/Export to move cached JSON or CSV data, or Copy Details for a selected result."],
+    },
+    north: {
+      purpose: "Show map orientation and provide a quick way to return to north-up.",
+      steps: ["Use the north symbol to check the current orientation.", "Click the symbol to reset map rotation so north points to the top."],
+    },
+    layers: {
+      purpose: "Manage map layers, background maps, and the active map coordinate reference system.",
+      steps: ["Open Layer Switcher.", "Toggle layer visibility or reorder layers using the controls shown.", "Choose a background map or CRS from the relevant section."],
+    },
+    stage16: {
+      purpose: "Add external map sources such as WMS, WMTS, XYZ, MBTiles, or GeoTIFF.",
+      steps: ["Open External Maps and choose the source type.", "Enter or select the source details and set any required layer or projection options.", "Validate and add the source, then manage its visibility in Layer Switcher."],
+    },
+    coords: {
+      purpose: "Read map coordinates in the active CRS, view latitude/longitude, and convert or pick coordinates.",
+      steps: ["Read the live coordinates from the HUD.", "Expand the coordinate tool to choose a conversion CRS or enter coordinates.", "Use the map-pick action when you want to fill the converter from a point on the map."],
+    },
+    "join-attributes": {
+      purpose: "Join a CSV or spreadsheet table to a map layer using matching fields.",
+      steps: ["Open Join Attributes and import a CSV, TSV, or Excel table.", "Add a join-field pair and select the matching field from each dataset.", "Preview the join, adjust options if needed, then create the joined layer."],
+    },
+    "shapefile-repair": {
+      purpose: "Diagnose and repair supported shapefile archives locally.",
+      steps: ["Open Shapefile Repair and add a shapefile ZIP.", "Choose Diagnose & Repair and review the generated report.", "Download the repaired ZIP if the report indicates a repaired result."],
+    },
+    "auto-tool-wms-team-tracker-button": {
+      purpose: "Share team locations and collaborate using a team invite or guest tracking.",
+      steps: ["Open Team Tracker and sign in, create a team, or join with an invite code.", "Grant location permission when you want to share your device position.", "Use the panel's tracking and team controls to manage sharing or stop it."],
+    },
+    "topology-error-tool": {
+      purpose: "Find and review topology issues in map data.",
+      steps: ["Open Topology Error Handler and choose the layer or data to check.", "Select the error types and run the topology check.", "Review the listed issues on the map and use the offered correction or removal actions."],
+    },
+  };
+
+  function renderToolGuides(tools) {
+    const toolList = helpPanel.querySelector("#map-help-tool-list");
+    const uniqueTools = new Map();
+    tools.forEach((tool) => {
+      if (tool && tool.id && tool.name && !uniqueTools.has(tool.id)) {
+        uniqueTools.set(tool.id, tool);
+      }
+    });
+
+    toolList.replaceChildren();
+    if (!uniqueTools.size) {
+      toolList.textContent = "The Tool Manager has not registered any tools yet.";
+      return;
+    }
+
+    uniqueTools.forEach((tool) => {
+      const name = String(tool.name);
+      const guide = toolGuides[tool.id] || {
+        purpose: `Open ${name} from the map to use its specific workflow.`,
+        steps: ["Press the matching map control.", "Follow the options and status messages shown by the tool."],
+      };
+      const details = document.createElement("details");
+      details.className = "ol-attribution-help-tool";
+      details.dataset.toolId = tool.id;
+
+      const summary = document.createElement("summary");
+      summary.textContent = name;
+      details.appendChild(summary);
+
+      const content = document.createElement("div");
+      content.className = "ol-attribution-help-tool-content";
+      const purpose = document.createElement("p");
+      const purposeLabel = document.createElement("strong");
+      purposeLabel.textContent = "Purpose: ";
+      purpose.append(purposeLabel, document.createTextNode(guide.purpose));
+      content.appendChild(purpose);
+
+      const usageLabel = document.createElement("strong");
+      usageLabel.textContent = "How to use";
+      content.appendChild(usageLabel);
+      const steps = document.createElement("ol");
+      guide.steps.forEach((step) => {
+        const item = document.createElement("li");
+        item.textContent = step;
+        steps.appendChild(item);
+      });
+      content.appendChild(steps);
+      details.appendChild(content);
+      toolList.appendChild(details);
+    });
+  }
+
+  document.addEventListener("map-tool-registry-updated", (event) => {
+    const tools = event.detail && event.detail.tools;
+    const registeredTools = Array.isArray(window.MapToolRegistry)
+      ? window.MapToolRegistry
+      : [];
+    renderToolGuides(Array.isArray(tools) ? tools : registeredTools);
+  });
+  if (Array.isArray(window.MapToolRegistry)) {
+    renderToolGuides(window.MapToolRegistry);
+  }
+})();
 let vectorLayers = [];
 !(function () {
   "use strict";
@@ -1963,8 +2164,21 @@ let vectorLayers = [];
                               visibility: e.getVisible() ? "visible" : "none",
                             },
                             paint: {
-                              "fill-color": "#2563eb",
-                              "fill-opacity": 0.18 * e.getOpacity(),
+                              "fill-color": "#edeeed",
+                              "fill-opacity": 0,
+                            },
+                          },
+                          {
+                            id: s + "-outline",
+                            type: "line",
+                            source: "cadastral",
+                            "source-layer": o,
+                            layout: {
+                              visibility: e.getVisible() ? "visible" : "none",
+                            },
+                            paint: {
+                              "line-color": "#fbff00",
+                              "line-width": 1,
                             },
                           },
                         ],
@@ -2317,7 +2531,7 @@ let vectorLayers = [];
                         c.map.setPaintProperty(
                           s,
                           "fill-opacity",
-                          null == r ? 0.18 * e.getOpacity() : r,
+                          (null == r ? 0 : r) * e.getOpacity(),
                         ));
                     }
                   }
