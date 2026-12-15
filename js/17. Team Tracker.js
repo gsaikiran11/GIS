@@ -84,7 +84,7 @@
   button.className = "wtt-launch";
   button.title = "Team Tracker";
   button.setAttribute("aria-label", "Open Team Tracker");
-  button.textContent = "⌖";
+  button.textContent = "👥";
 
   const panel = document.createElement("section");
   panel.id = APP + "-panel";
@@ -94,7 +94,7 @@
 
   const style = document.createElement("style");
   style.textContent = `
-    #${APP}-button{position:fixed;right:14px;bottom:205px;z-index:99990;width:48px;height:48px;border:0;border-radius:50%;background:#153e75;color:#fff;font:700 25px/1 system-ui,sans-serif;box-shadow:0 3px 14px #0004;cursor:pointer;touch-action:manipulation}
+    #${APP}-button{position:fixed;top:286px;right:12px;z-index:99990;width:48px;height:48px;border:0;border-radius:50%;background:#153e75;color:#fff;font:700 25px/1 system-ui,sans-serif;box-shadow:0 3px 14px #0004;cursor:pointer;touch-action:manipulation}
     #${APP}-button:hover{background:#0f2f59} #${APP}-button:focus-visible,#${APP}-panel button:focus-visible,#${APP}-panel input:focus-visible{outline:3px solid #65a8ff;outline-offset:2px}
     #${APP}-panel{position:fixed;z-index:99991;right:12px;top:12px;bottom:12px;width:min(410px,calc(100vw - 24px));display:none;flex-direction:column;background:#fff;color:#172033;border:1px solid #d5dce7;border-radius:16px;box-shadow:0 8px 32px #0003;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
     #${APP}-panel[data-open="true"]{display:flex} #${APP}-panel *{box-sizing:border-box}
@@ -105,7 +105,7 @@
     .wtt-card{border:1px solid #e1e7ef;border-radius:12px;padding:13px;margin:12px 0;background:#fff}.wtt-card h3{font-size:14px;margin:0 0 5px}.wtt-inline{display:flex;align-items:center;justify-content:space-between;gap:10px}.wtt-chip{display:inline-flex;align-items:center;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:700;background:#eaf2ff;color:#1849a9}.wtt-chip.ok{background:#dcfae6;color:#067647}.wtt-chip.warn{background:#fff4e5;color:#b54708}.wtt-person{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0;border-bottom:1px solid #eef1f4}.wtt-person:last-child{border-bottom:0}.wtt-avatar{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;background:#e8efff;color:#194185;font-weight:750}.wtt-person-main{flex:1;min-width:120px}.wtt-person-name{font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wtt-person-meta{font-size:11px;color:#64748b;overflow-wrap:anywhere}.wtt-person-action{border:0;border-radius:7px;background:#fff0ef;color:#b42318;padding:7px 8px;cursor:pointer;font-size:11px}.wtt-switch{display:flex;align-items:center;gap:10px}.wtt-switch input{width:18px;height:18px;accent-color:#155eef}.wtt-code{font:700 18px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.12em;word-break:break-all;color:#153e75}.wtt-divider{border:0;border-top:1px solid #e5eaf0;margin:16px 0}.wtt-note{font-size:12px;color:#667085;line-height:1.5}.wtt-count{font-size:12px;color:#475467;margin:10px 0}
     .wtt-guest-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;margin:8px 0;border:1px solid #e1e7ef;border-radius:10px;background:#fff;color:#172033;font-weight:600}.wtt-toggle{min-width:54px;padding:6px 10px;border:0;border-radius:999px;background:#e4e7ec;color:#344054;font:700 12px system-ui,sans-serif;cursor:pointer}.wtt-toggle[aria-pressed="true"]{background:#067647;color:#fff}
     .wtt-team-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;border:0;background:#f8fafc;color:#172033;text-align:left;padding:12px;border-radius:9px;cursor:pointer;font:inherit}.wtt-team-toggle:hover{background:#eff6ff}.wtt-team-toggle strong{display:block}.wtt-team-details{padding:5px 4px 8px}.wtt-managed{padding:10px 0;border-bottom:1px solid #eef1f4}.wtt-managed:last-child{border-bottom:0}.wtt-managed-trigger{width:100%;display:flex;align-items:center;gap:9px;border:0;background:transparent;color:#172033;text-align:left;padding:5px 0;cursor:pointer;font:inherit}.wtt-managed-tools{padding:8px 0 2px 43px}.wtt-managed-tools .wtt-select{margin:5px 5px 5px 0}.wtt-actions{display:flex;flex-wrap:wrap;gap:7px}.wtt-actions .wtt-person-action{margin-top:4px}
-    @media(max-width:560px){#${APP}-panel{right:0;top:auto;bottom:0;width:100%;height:min(82dvh,720px);max-height:calc(100dvh - 8px);border-radius:16px 16px 0 0}#${APP}-button{right:12px;bottom:205px}}
+    @media(max-width:560px){#${APP}-panel{right:0;top:auto;bottom:0;width:100%;height:min(82dvh,720px);max-height:calc(100dvh - 8px);border-radius:16px 16px 0 0}#${APP}-button{top:286px;right:12px}}
   `;
   document.head.appendChild(style);
   panel.innerHTML = '<header class="wtt-head"><div class="wtt-brand"><div class="wtt-title">Team Tracker</div><div class="wtt-subtitle">Team location sharing</div></div><button type="button" class="wtt-close" data-action="close" aria-label="Close Team Tracker">×</button></header><main class="wtt-body"></main><footer class="wtt-footer"></footer>';
