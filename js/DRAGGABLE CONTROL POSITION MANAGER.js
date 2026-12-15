@@ -1,4 +1,3 @@
-
 /* ============================================================
    MAP TOOL MANAGER v3.8
    Web Map Survey — QGIS2Web / OpenLayers
@@ -26,36 +25,115 @@
     const VIS_KEY = 'map-ctrl-visibility-v3';
     const LAYOUT_KEY = 'map-ctrl-default-layout-v4';
     const THEME_KEY = 'map-tool-panel-theme-v1';
-    const THEME_PANEL_SELECTOR = ':is(.tm-tool-panel,#tool-manager-panel,#stage14-panel,#dynamic-style-editor-panel,#stage16-map-services-panel,#stage6-search-panel,#msd-panel,#stage17-export-panel,#gis-import-panel,#wms-shp-repair-panel,#wms-topology-panel,#jat-panel,#bhunaksha-compact-tool .bn-panel,.prt-panel,#lm3-panel,.s16-root)';
-    const THEME_LAUNCHER_SELECTOR = ':is(.map-tool-launcher:not(.ol-zoom),.ol-zoom button,#stage14-control,#stage14-measure-button,#stage6-search-button,#btn-search,#dynamic-style-open-button,.dynamic-style-control,#msd-toggle-btn,#lm3-btn.layer-switcher,.stage15-north-symbol,.ol-refresh-button,.ol-full-screen button)';
+    const THEME_PANEL_SELECTOR = ':is(.tm-tool-panel,#tool-manager-panel,#stage14-panel,#dynamic-style-editor-panel,#stage16-map-services-panel,#stage6-search-panel,#msd-panel,#stage17-export-panel,#gis-import-panel,#wms-shp-repair-panel,#wms-topology-panel,#jat-panel,#bhunaksha-compact-tool .bn-panel,.prt-panel,#prt-designer,#wms-team-tracker-panel,.wtt-panel,#lm3-panel,.s16-root,#stage16-coordinate-hud,.stage15-north-symbol,#feature-info-popup,#popup,.ol-popup,.ol-popup-content,#popup-content,.popup-content,.feature-popup,.feature-popup-content)';
+    const THEME_LAUNCHER_SELECTOR = ':is(.map-tool-launcher,.ol-zoom button,.geolocate-button,#toolbar-toggle,#stage14-measure-button,#stage6-search-button,#dynamic-style-open-button,#stage16-map-services-button,#stage17-export-button,#gis-import-button,#wms-shp-repair-button,#wms-topology-button,#wms-team-tracker-button,#jat-join-button,#msd-toggle-btn,#lm3-btn)';
     const PANEL_THEMES = {
-        original: {},
-        sunlight: { scheme:'light', panel:'#ffffff', surface:'#f1f5fa', hover:'#e2ebf7', text:'#172033', muted:'#344054', border:'#52647c', soft:'#c0cad8', accent:'#0b57d0', header:'#dceaff', headerText:'#102a56', success:'#e3f5e9', successText:'#14532d', danger:'#fde7e7', dangerText:'#7f1d1d', warning:'#fff2d6', warningText:'#713f12', launcher:'#ffffff', launcherText:'#172033', launcherBorder:'#52647c' },
-        'high-contrast': { scheme:'light', panel:'#ffffff', surface:'#f1f3f6', hover:'#dce7f5', text:'#000000', muted:'#1f2937', border:'#26364a', soft:'#64748b', accent:'#003ca6', header:'#d9e7ff', headerText:'#071b3a', success:'#dcfce7', successText:'#064e3b', danger:'#fee2e2', dangerText:'#7f1d1d', warning:'#fef3c7', warningText:'#713f12', launcher:'#ffffff', launcherText:'#000000', launcherBorder:'#111827' },
-        dark: { scheme:'dark', panel:'#101722', surface:'#1b2636', hover:'#2a3a50', text:'#f8fafc', muted:'#cbd5e1', border:'#64748b', soft:'#3b4b60', accent:'#91b7ff', header:'#202d41', headerText:'#ffffff', success:'#173f2e', successText:'#d1fae5', danger:'#51292d', dangerText:'#ffe1e1', warning:'#49391d', warningText:'#ffedbd', launcher:'#202d41', launcherText:'#ffffff', launcherBorder:'#71839b' },
-        ocean: { scheme:'dark', panel:'#0b1d28', surface:'#143442', hover:'#205063', text:'#f0fbff', muted:'#c1dce4', border:'#547989', soft:'#294b58', accent:'#58d9eb', header:'#164456', headerText:'#f3fdff', success:'#164b42', successText:'#d7fff0', danger:'#542d39', dangerText:'#ffe0e6', warning:'#514124', warningText:'#fff0c2', launcher:'#164456', launcherText:'#f3fdff', launcherBorder:'#5b9aab' },
-        forest: { scheme:'dark', panel:'#132019', surface:'#203629', hover:'#314d3a', text:'#f2fff5', muted:'#cce2d1', border:'#698271', soft:'#3b5844', accent:'#91e0a5', header:'#264330', headerText:'#f4fff6', success:'#1d5137', successText:'#dcffe5', danger:'#572d2a', dangerText:'#ffe2da', warning:'#58451f', warningText:'#fff2c4', launcher:'#264330', launcherText:'#f4fff6', launcherBorder:'#789b80' }
+        sunlight: {
+            scheme: 'light', panel: '#fff8eb', surface: '#eef2f7', hover: '#e2eaf5',
+            text: '#172033', muted: '#4b5a6d', border: '#9aa9bd', soft: '#d3dce8',
+            accent: '#2457c5', accentText: '#ffffff', header: '#e8f0fc',
+            headerText: '#18345b', launcher: '#fff8eb', launcherText: '#172033',
+            launcherBorder: '#aab7c8', input: '#f7f2e8', button: '#f2efe8',
+            buttonText: '#253750', buttonBorder: '#b8c5d6'
+        },
+        'high-contrast': {
+            scheme: 'light', panel: '#f3f4f6', surface: '#e5e7eb', hover: '#d8dde5',
+            text: '#111827', muted: '#374151', border: '#4b5563', soft: '#c2c9d3',
+            accent: '#123f91', accentText: '#ffffff', header: '#111827',
+            headerText: '#ffffff', launcher: '#f3f4f6', launcherText: '#111827',
+            launcherBorder: '#111827', input: '#eef0f3', button: '#f8fafc',
+            buttonText: '#111827', buttonBorder: '#4b5563'
+        },
+        dark: {
+            scheme: 'dark', panel: '#171c24', surface: '#222b38', hover: '#303c4c',
+            text: '#f3f6fb', muted: '#c2ccd8', border: '#657387', soft: '#3b4757',
+            accent: '#8ab4f8', accentText: '#111827', header: '#202b3a',
+            headerText: '#f8fafc', launcher: '#202b3a', launcherText: '#f8fafc',
+            launcherBorder: '#718096', input: '#1c2531', button: '#283445',
+            buttonText: '#f3f6fb', buttonBorder: '#5a687b'
+        },
+        ocean: {
+            scheme: 'dark', panel: '#10212b', surface: '#19333f', hover: '#254b59',
+            text: '#edf7fa', muted: '#b8d0d8', border: '#577783', soft: '#344e59',
+            accent: '#61d3dd', accentText: '#0b1d24', header: '#173b49',
+            headerText: '#effcff', launcher: '#173b49', launcherText: '#effcff',
+            launcherBorder: '#598896', input: '#18313b', button: '#204452',
+            buttonText: '#effcff', buttonBorder: '#587987'
+        },
+        forest: {
+            scheme: 'dark', panel: '#14221a', surface: '#20352a', hover: '#2e4a39',
+            text: '#eef7f0', muted: '#c2d5c6', border: '#657d6d', soft: '#3c5343',
+            accent: '#9addaf', accentText: '#132019', header: '#20392a',
+            headerText: '#f2fff5', launcher: '#20392a', launcherText: '#f2fff5',
+            launcherBorder: '#718b78', input: '#1e3026', button: '#293f31',
+            buttonText: '#f0f7f1', buttonBorder: '#607869'
+        }
     };
-    let themeSelect = null;
+    let themeTrigger = null;
+    let themeMenu = null;
+    let themeControl = null;
+    let themeOptionItems = [];
     let panelThemeStyle = null;
 
+    function closeThemeMenu(restoreFocus) {
+        if (!themeMenu || themeMenu.hidden) return;
+        themeMenu.hidden = true;
+        if (themeControl) themeControl.classList.remove('is-open');
+        if (themeTrigger) {
+            themeTrigger.setAttribute('aria-expanded', 'false');
+            if (restoreFocus) themeTrigger.focus();
+        }
+    }
+
+    function openThemeMenu(focusSelected) {
+        if (!themeMenu || !themeTrigger || !themeControl || !panel) return;
+        const panelRect = panel.getBoundingClientRect();
+        const controlRect = themeControl.getBoundingClientRect();
+        const availableAbove = Math.max(
+            0,
+            Math.floor(controlRect.top - panelRect.top - 8)
+        );
+        themeMenu.style.maxHeight = availableAbove + 'px';
+        themeMenu.hidden = false;
+        themeControl.classList.add('is-open');
+        themeTrigger.setAttribute('aria-expanded', 'true');
+
+        if (focusSelected) {
+            const selected = themeOptionItems.find(item =>
+                item.getAttribute('aria-selected') === 'true'
+            );
+            if (selected) selected.focus();
+            else if (themeOptionItems[0]) themeOptionItems[0].focus();
+        }
+    }
+
+    function focusThemeOption(index) {
+        if (!themeOptionItems.length) return;
+        const wrappedIndex =
+            (index + themeOptionItems.length) % themeOptionItems.length;
+        themeOptionItems[wrappedIndex].focus();
+    }
+
     function applyPanelTheme(theme, persist) {
-        if (!Object.prototype.hasOwnProperty.call(PANEL_THEMES, theme)) theme = 'sunlight';
-        if (themeSelect && themeSelect.value !== theme) themeSelect.value = theme;
+        if (theme !== 'original' && !Object.prototype.hasOwnProperty.call(PANEL_THEMES, theme)) {
+            theme = 'original';
+        }
+        const selected = themeOptionItems.find(item => item.dataset.theme === theme);
+        const value = themeTrigger && themeTrigger.querySelector('.tm-theme-value');
+        if (value) value.textContent = selected ? selected.textContent : 'Original theme';
+        themeOptionItems.forEach(item => {
+            item.setAttribute('aria-selected', String(item.dataset.theme === theme));
+        });
         if (persist !== false) {
             try { localStorage.setItem(THEME_KEY, theme); } catch (error) {}
         }
         if (theme === 'original') {
-            if (panelThemeStyle) {
-                panelThemeStyle.remove();
-                panelThemeStyle = null;
-            }
             document.documentElement.removeAttribute('data-tool-panel-theme');
+            if (panelThemeStyle) panelThemeStyle.textContent = '';
             return;
         }
 
         const colors = PANEL_THEMES[theme];
-        const dark = colors.scheme === 'dark';
         document.documentElement.setAttribute('data-tool-panel-theme', theme);
         if (!panelThemeStyle) {
             panelThemeStyle = document.createElement('style');
@@ -71,139 +149,96 @@ html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} {
   background-color:${colors.panel} !important; color:${colors.text} !important; border-color:${colors.border} !important;
 }
 html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea) {
-  color-scheme:${colors.scheme} !important; background-color:${dark ? colors.surface : colors.panel} !important;
+  color-scheme:${colors.scheme} !important; background-color:${colors.input} !important;
   color:${colors.text} !important; border-color:${colors.border} !important;
 }
-html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(p,label,b,strong,span,div,li,td,th,legend,output,h1,h2,h3,h4):not(.tm-tool-icon) {
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} select option {
+  background-color:${colors.input} !important; color:${colors.text} !important;
+}
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(p,label,b,strong,span,div,li,td,th,legend,output,h1,h2,h3,h4) {
   color:${colors.text} !important;
 }
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is([class*="subtitle"],[class*="hint"],[class*="muted"],[class*="meta"],[class*="secondary"],.lm3-sh-cnt,.lm3-op-val) {
+  color:${colors.muted} !important;
+}
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} a {
+  color:${colors.accent} !important;
+}
 html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} button {
-  border-width:1px !important; border-style:solid !important; color:inherit !important;
+  background-color:${colors.button} !important; color:${colors.buttonText} !important;
+  border-color:${colors.buttonBorder} !important;
 }
 html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} button * { color:inherit !important; }
-html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.tm-panel-header,.s14-head,.dse-head,.stage16-header,.s6-header,.mh,.s17-head,.gis-imp-head,.prt-panel-header,.bn-header,.wte-head,#jat-header,.lm3-ph) {
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.tm-panel-close-control,.tm-manager-minimize,.tm-manager-close) {
+  background-color:${colors.button} !important; color:${colors.buttonText} !important;
+  border-color:${colors.buttonBorder} !important;
+}
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.tm-panel-header,.tm-header,.s14-head,.dse-head,.stage16-header,.s6-header,.mh,.s17-head,.gis-imp-head,.prt-panel-header,.bn-header,.wte-head,#jat-header,.lm3-ph,.wtt-head,.fp-header,.s16-bar) {
   background:${colors.header} !important; background-image:none !important;
   color:${colors.headerText} !important; border-color:${colors.soft} !important;
 }
-html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.tm-panel-header,.s14-head,.dse-head,.stage16-header,.s6-header,.mh,.s17-head,.gis-imp-head,.prt-panel-header,.bn-header,.wte-head,#jat-header,.lm3-ph) * {
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.tm-panel-header,.tm-header,.s14-head,.dse-head,.stage16-header,.s6-header,.mh,.s17-head,.gis-imp-head,.prt-panel-header,.bn-header,.wte-head,#jat-header,.lm3-ph,.wtt-head,.fp-header,.s16-bar) * {
   color:${colors.headerText} !important;
 }
-html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.tm-body,.s14-body,.dse-body,.stage16-tab-content,.s6-content,.s17-body,.gis-imp-body,.bn-body,.wte-body,.prt-body,.tm-footer) {
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.tm-body,.s14-body,.dse-body,.stage16-tab-content,.s6-content,.s17-body,.gis-imp-body,.bn-body,.wte-body,.prt-body,.prt-panel-body,.tm-footer,.wtt-body,#jat-content,.s16-tbx,.s16-psc,.fp-body) {
   background-color:${colors.panel} !important; color:${colors.text} !important; border-color:${colors.soft} !important;
 }
-html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.tm-tool-row,.bn-result,.bn-result-title,.bn-match-title,.bn-db-info,.bn-condition-row,.bn-fields,.bn-progress,.bn-log,.wte-list,.wte-status,.wte-error,.wte-check-grid,.prt-section,.prt-card,.tm-section,.tm-card) {
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.tm-tool-row,.tm-card,.tm-section,.s14-setting,.s6-section,.s6-condition,.s6-empty,.s6-result-card,.s6-suggestions,.s6-status,.s6-number-dot,.s6-and-pill,.s6-result-count,.s6-result-pin,.s17-map-selection,.s17-selected-options,.gis-imp-csv-config,.wsr-drop,.wsr-status,.wsr-report,.wte-fields,.wte-check-grid,.wte-status,.wte-list,.wte-error,.prt-section,.prt-card,.bn-result,.bn-fields,.bn-log,.bn-db-info,.wtt-card,.wtt-role,.wtt-guest-toggle,.wtt-team-toggle,.ms,.mf,.sc,.pcard,.snapbox,.sd-box,.sd-item,.sd-part,.s16-tbs,.s16-rcd,.s16-cgr,.s16-snap-toggle,.s16-utb,.s16-pki,.s16-snap-info,.fp-nav-bar,.fp-footer,.fp-item,.jat-empty-pairs) {
   background-color:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.soft} !important;
 }
-html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} button {
-  background-color:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.border} !important;
+html[data-tool-panel-theme="${theme}"] #jat-panel section,
+html[data-tool-panel-theme="${theme}"] #jat-panel th,
+html[data-tool-panel-theme="${theme}"] #jat-panel td {
+  background-color:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.soft} !important;
 }
-html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.tm-manager-minimize,.tm-manager-close,.tm-panel-close-control) {
-  background-color:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.border} !important;
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} .s6-status :is(svg,span),
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} .s6-result-count,
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} .s6-number-dot,
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} .s6-and-pill,
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} .fp-nav-text {
+  color:${colors.accent} !important;
 }
-html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is([class*="success"],[class*="green"]) { background-color:${colors.success} !important; color:${colors.successText} !important; border-color:${colors.successText} !important; }
-html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is([class*="danger"],[class*="red"],[class*="error"]) { background-color:${colors.danger} !important; color:${colors.dangerText} !important; border-color:${colors.dangerText} !important; }
-html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is([class*="warning"],[class*="warn"],[class*="orange"]) { background-color:${colors.warning} !important; color:${colors.warningText} !important; border-color:${colors.warningText} !important; }
-html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is([class*="primary"],[class*="accent"]) { background-color:${colors.accent} !important; color:${dark ? '#07111f' : '#ffffff'} !important; border-color:${colors.accent} !important; }
-html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.bn-status,.wte-status,.s14-status,.dse-status,.prt-status) * { color:inherit !important; }
-/* Advanced Search: theme its nested cards and result surfaces as well as its shell. */
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel :is(.s6-body,.s6-content,.s6-results,.s6-footer) {
-  background:${colors.panel} !important; color:${colors.text} !important; border-color:${colors.soft} !important;
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} .s16-tbn.on,
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} .fp-copy-btn {
+  background-color:${colors.accent} !important; color:${colors.accentText} !important;
+  border-color:${colors.accent} !important;
 }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel :is(.s6-section-heading,.s6-results-header) { color:${colors.muted} !important; border-color:${colors.soft} !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel :is(.s6-condition,.s6-result-card,.s6-suggestions,.s6-suggestion-item) {
-  background:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.soft} !important;
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} .s6-result-card:hover,
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} .sd-item:hover,
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} .fp-item:hover {
+  background-color:${colors.hover} !important;
 }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel :is(.s6-result-card:hover,.s6-suggestion-item:hover) { background:${colors.hover} !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel :is(.s6-result-owner,.s6-result-layer,.s6-result-details,.s6-footer small) { color:${colors.muted} !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel :is(.s6-condition-number,.s6-result-count,.s6-result-pin) { background:${colors.header} !important; color:${colors.accent} !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel .s6-number-dot { background:${colors.header} !important; color:${colors.accent} !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel :is(.s6-header-icon,.s6-result-pin) { background:${colors.header} !important; color:${colors.accent} !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel :is(.s6-header-icon svg,.s6-section-heading svg,.s6-icon-button svg,.s6-result-pin svg,.s6-empty-icon svg) { color:${colors.accent} !important; stroke:currentColor !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel .s6-empty-icon { color:${colors.muted} !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel .s6-and-note { color:${colors.muted} !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel .s6-and-pill { background:${colors.header} !important; color:${colors.accent} !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel .s6-empty { background:${colors.surface} !important; color:${colors.muted} !important; border-color:${colors.soft} !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel .s6-empty-title { color:${colors.text} !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel .s6-empty-text { color:${colors.muted} !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel .s6-status { background:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.soft} !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel .s6-status svg { color:${colors.accent} !important; stroke:currentColor !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel .s6-status-success { background:${colors.success} !important; color:${colors.successText} !important; border-color:${colors.successText} !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel .s6-status-warning { background:${colors.warning} !important; color:${colors.warningText} !important; border-color:${colors.warningText} !important; }
-html[data-tool-panel-theme="${theme}"] #stage6-search-panel .s6-icon-button { background:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.border} !important; }
-/* Parcel Subdivision: neutral controls and readable informational cards. */
-html[data-tool-panel-theme="${theme}"] #msd-panel :is(.mb,.mf,.pcard,.snapbox,.sd-box,.sd-item,.sd-part,.sc,.sl) {
-  background:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.soft} !important;
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} .fp-label {
+  color:${colors.muted} !important;
 }
-html[data-tool-panel-theme="${theme}"] #msd-panel :is(.ms,.sd-det) { background:${colors.header} !important; color:${colors.headerText} !important; border-color:${colors.soft} !important; }
-html[data-tool-panel-theme="${theme}"] #msd-panel :is(.muted,.hint,.help,.small) { color:${colors.muted} !important; }
-html[data-tool-panel-theme="${theme}"] #msd-panel .sd-search input { padding-left:30px !important; padding-right:30px !important; }
-html[data-tool-panel-theme="${theme}"] #msd-panel .sd-search .ic { color:${colors.muted} !important; z-index:1; }
-html[data-tool-panel-theme="${theme}"] #msd-panel :is(.bp,.bc,.bv) { background:${colors.accent} !important; color:${dark ? '#07111f' : '#ffffff'} !important; border-color:${colors.accent} !important; }
-html[data-tool-panel-theme="${theme}"] #msd-panel .bg { background:${colors.success} !important; color:${colors.successText} !important; border-color:${colors.border} !important; }
-html[data-tool-panel-theme="${theme}"] #msd-panel .bd { background:${colors.danger} !important; color:${colors.dangerText} !important; border-color:${colors.border} !important; }
-html[data-tool-panel-theme="${theme}"] #msd-panel .bw { background:${colors.warning} !important; color:${colors.warningText} !important; border-color:${colors.border} !important; }
-html[data-tool-panel-theme="${theme}"] #msd-panel .bs { background:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.border} !important; }
-html[data-tool-panel-theme="${theme}"] #msd-panel .bt:disabled { background:${colors.surface} !important; color:${colors.muted} !important; border-color:${colors.soft} !important; }
-/* Join Attributes: override inline light cards, preview tables, and form controls. */
-html[data-tool-panel-theme="${theme}"] #jat-panel :is(section,#jat-preview,#jat-crs-result,.jat-preview,.jat-pair,.jat-field-row) {
-  background:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.soft} !important;
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.lm3-tb,.lm3-fbar,.lm3-projections,.lm3-sh,.lm3-br,.lm3-vr,.lm3-op,.lm3-empty) {
+  background-color:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.soft} !important;
 }
-html[data-tool-panel-theme="${theme}"] #jat-panel .jat-empty-pairs { background:${colors.surface} !important; color:${colors.muted} !important; border-color:${colors.border} !important; }
-html[data-tool-panel-theme="${theme}"] #jat-panel :is(small,.jat-help,.jat-note,.jat-muted) { color:${colors.muted} !important; }
-html[data-tool-panel-theme="${theme}"] #jat-panel :is(table,thead,tbody,tr,th,td) { background-color:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.soft} !important; }
-html[data-tool-panel-theme="${theme}"] #jat-panel .jat-primary { background:${colors.accent} !important; color:${dark ? '#07111f' : '#ffffff'} !important; border-color:${colors.accent} !important; }
-/* Layer Manager: style fixed-white toolbars, rows, sections, and dialogs. */
-html[data-tool-panel-theme="${theme}"] #lm3-panel :is(.lm3-tb,.lm3-projections,.lm3-crs-dialog,.lm3-attr-dialog,.lm3-attr-scroll,.lm3-attr-table,.lm3-crs-actions) {
-  background:${colors.panel} !important; color:${colors.text} !important; border-color:${colors.soft} !important;
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} .lm3-br.on {
+  background-color:${colors.hover} !important; color:${colors.text} !important;
 }
-html[data-tool-panel-theme="${theme}"] #lm3-panel :is(.lm3-crs-dialog label,.lm3-attr-table th) { background:${colors.surface} !important; color:${colors.muted} !important; border-color:${colors.soft} !important; }
-html[data-tool-panel-theme="${theme}"] #lm3-panel .lm3-sh { background:${colors.header} !important; color:${colors.headerText} !important; border-color:${colors.soft} !important; }
-html[data-tool-panel-theme="${theme}"] #lm3-panel .lm3-sh * { color:${colors.headerText} !important; }
-html[data-tool-panel-theme="${theme}"] #lm3-panel .lm3-sh .lm3-sh-btn { background:${colors.surface} !important; color:${colors.headerText} !important; border-color:${colors.border} !important; }
-html[data-tool-panel-theme="${theme}"] #lm3-panel :is(.lm3-br,.lm3-vr,.lm3-empty,.lm3-proj-row,.lm3-attr-table td) { background:${colors.panel} !important; color:${colors.text} !important; border-color:${colors.soft} !important; }
-html[data-tool-panel-theme="${theme}"] #lm3-panel .lm3-fbar { background:${colors.header} !important; color:${colors.headerText} !important; border-color:${colors.soft} !important; }
-html[data-tool-panel-theme="${theme}"] #lm3-panel .lm3-fbar * { color:${colors.headerText} !important; }
-html[data-tool-panel-theme="${theme}"] #lm3-panel #lm3reloadfolder { color:${colors.accent} !important; }
-html[data-tool-panel-theme="${theme}"] #lm3-panel .lm3-tag.local { background:${colors.header} !important; color:${colors.headerText} !important; }
-html[data-tool-panel-theme="${theme}"] #lm3-panel .lm3-tag.server { background:${colors.surface} !important; color:${colors.text} !important; }
-html[data-tool-panel-theme="${theme}"] #lm3-panel :is(.lm3-br.on,.lm3-vr:hover,.lm3-sh:hover) { background:${colors.hover} !important; }
-html[data-tool-panel-theme="${theme}"] #lm3-panel :is(.lm3-ph-title,.lm3-br-name,.lm3-vr-name,.lm3-attr-title) { color:${colors.text} !important; }
-html[data-tool-panel-theme="${theme}"] #lm3-panel .lm3-savedot { background:${colors.success} !important; color:${colors.successText} !important; border-color:${colors.successText} !important; }
-html[data-tool-panel-theme="${theme}"] #lm3-panel :is(.lm3-vr-meta,.lm3-sh-cnt,.lm3-crs-help,.lm3-attr-note,.lm3-op-val) { color:${colors.muted} !important; }
-html[data-tool-panel-theme="${theme}"] #lm3-panel :is(.lm3-eye,.lm3-b,.lm3-sh-btn,.lm3-attr-close,.lm3-crs-actions button) { background:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.border} !important; }
-html[data-tool-panel-theme="${theme}"] #lm3-panel :is(.lm3-tb-btn.primary,.lm3-crs-actions button.primary) { background:${colors.accent} !important; color:${dark ? '#07111f' : '#ffffff'} !important; border-color:${colors.accent} !important; }
-/* Coordinate HUD */
-html[data-tool-panel-theme="${theme}"] #stage16-coordinate-hud :is(.s16-bar,.s16-tbs,.s16-cgr,.s16-utb,.s16-rcd,.s16-snap-toggle,.s16-fin,.s16-fsl) { background:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.soft} !important; }
-html[data-tool-panel-theme="${theme}"] #stage16-coordinate-hud :is(.s16-blb,.s16-chv,.s16-flb,.s16-rcl,.s16-crn,.s16-unn,.s16-snap-lbl) { color:${colors.muted} !important; }
-html[data-tool-panel-theme="${theme}"] #stage16-coordinate-hud :is(.s16-bvl,.s16-rcv,.s16-crv,.s16-uvl) { color:${colors.text} !important; }
-html[data-tool-panel-theme="${theme}"] #stage16-coordinate-hud :is(.s16-bic,.s16-cgt) { color:${colors.accent} !important; }
-html[data-tool-panel-theme="${theme}"] #stage16-coordinate-hud :is(.s16-tbn,.s16-fbt) { background:${colors.surface} !important; color:${colors.text} !important; border:1px solid ${colors.border} !important; }
-html[data-tool-panel-theme="${theme}"] #stage16-coordinate-hud :is(.s16-tbn.on,.s16-fb1) { background:${colors.accent} !important; color:${dark ? '#07111f' : '#ffffff'} !important; border-color:${colors.accent} !important; }
-html[data-tool-panel-theme="${theme}"] #stage16-coordinate-hud .s16-fb3 { background:${colors.danger} !important; color:${colors.dangerText} !important; border-color:${colors.dangerText} !important; }
-html[data-tool-panel-theme="${theme}"] #stage16-coordinate-hud .s16-fb4 { background:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.border} !important; }
-html[data-tool-panel-theme="${theme}"] #stage16-coordinate-hud .s16-pki { background:${colors.danger} !important; color:${colors.dangerText} !important; border-color:${colors.dangerText} !important; }
-html[data-tool-panel-theme="${theme}"] #stage16-coordinate-hud .s16-snap-info { background:${colors.success} !important; color:${colors.successText} !important; border-color:${colors.successText} !important; }
-html[data-tool-panel-theme="${theme}"] #stage16-coordinate-hud .s16-snap-sw.on { background:${colors.successText} !important; }
-html[data-tool-panel-theme="${theme}"] #tool-manager-panel .tm-tool-icon { background:${colors.surface} !important; color:${colors.text} !important; border-color:${colors.border} !important; }
-html[data-tool-panel-theme="${theme}"] #tool-manager-panel .tm-tool-icon * { color:inherit !important; }
-html[data-tool-panel-theme="${theme}"] .map-tool-launcher:not(.ol-zoom) {
-  background:${colors.launcher} !important; color:${colors.launcherText} !important; border-color:${colors.launcherBorder} !important;
-  box-shadow:0 2px 8px rgba(15,23,42,.24) !important;
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} .lm3-tag.local {
+  background-color:${colors.accent} !important; color:${colors.accentText} !important;
+  border-color:${colors.accent} !important;
 }
-html[data-tool-panel-theme="${theme}"] .map-tool-launcher:not(.ol-zoom) > button {
-  background:transparent !important; color:${colors.launcherText} !important;
+html[data-tool-panel-theme="${theme}"] #lm3-panel .lm3-ph #lm3n {
+  background-color:${colors.accent} !important; color:${colors.accentText} !important;
+  border-color:${colors.accent} !important;
 }
-html[data-tool-panel-theme="${theme}"] .map-tool-launcher:not(.ol-zoom):hover {
-  background:${colors.hover} !important; color:${colors.text} !important; border-color:${colors.accent} !important;
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} .lm3-tag.server {
+  background-color:${colors.surface} !important; color:${colors.muted} !important;
+  border-color:${colors.soft} !important;
 }
-html[data-tool-panel-theme="${theme}"] #toolbar-toggle.active.map-tool-launcher {
-  background:${colors.accent} !important; border-color:${colors.accent} !important; color:${colors.scheme === 'dark' ? '#07111f' : '#ffffff'} !important;
+html[data-tool-panel-theme="${theme}"] #lm3-panel .lm3-ph #lm3savedot {
+  background-color:${colors.surface} !important; color:${colors.muted} !important;
+  border-color:${colors.soft} !important;
+}
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} button:is([class*="primary"],[class*="accent"],[class*="active"],[aria-pressed="true"],[aria-selected="true"]) {
+  background-color:${colors.accent} !important; color:${colors.accentText} !important; border-color:${colors.accent} !important;
 }
 html[data-tool-panel-theme="${theme}"] ${THEME_LAUNCHER_SELECTOR} {
   background:${colors.launcher} !important; background-color:${colors.launcher} !important;
   color:${colors.launcherText} !important; border-color:${colors.launcherBorder} !important;
-  border-width:1px !important; border-style:solid !important;
-  color-scheme:${colors.scheme} !important;
 }
 html[data-tool-panel-theme="${theme}"] ${THEME_LAUNCHER_SELECTOR}:hover,
 html[data-tool-panel-theme="${theme}"] ${THEME_LAUNCHER_SELECTOR}.open,
@@ -211,9 +246,7 @@ html[data-tool-panel-theme="${theme}"] ${THEME_LAUNCHER_SELECTOR}.active {
   background:${colors.hover} !important; background-color:${colors.hover} !important;
   color:${colors.text} !important; border-color:${colors.accent} !important;
 }
-html[data-tool-panel-theme="${theme}"] ${THEME_LAUNCHER_SELECTOR} svg {
-  color:${colors.launcherText} !important; stroke:currentColor;
-}
+html[data-tool-panel-theme="${theme}"] ${THEME_LAUNCHER_SELECTOR} svg { color:${colors.launcherText} !important; stroke:currentColor; }
 `;
     }
 
@@ -235,7 +268,7 @@ html[data-tool-panel-theme="${theme}"] ${THEME_LAUNCHER_SELECTOR} svg {
             name: 'Tool Manager',
             icon: '⚙',
             selector: '#toolbar-toggle',
-            defaults: { bottom: 12, right: 76 },
+            defaults: { bottom: 12, right: 12 },
             visible: true
         },
         {
@@ -367,6 +400,7 @@ html[data-tool-panel-theme="${theme}"] ${THEME_LAUNCHER_SELECTOR} svg {
         layers: { top: 78, right: 12 },
         stage16: { top: 130, right: 12 },
         'plot-report': { top: 234, right: 12 },
+        'auto-tool-wms-team-tracker-button': { top: 286, right: 12 },
         coords: { bottom: 14, left: 14 }
     };
 
@@ -601,6 +635,65 @@ body.drag-edit-mode .draggable-control {
 /* Keep the plot report launcher circular after the manager styles it. */
 .prt-main-btn.map-tool-launcher { border-radius: 50% !important; }
 
+/* Shared light appearance for tool panels and their headers. */
+#stage14-panel, #dynamic-style-editor-panel, #stage16-map-services-panel,
+#stage6-search-panel, #msd-panel, #stage17-export-panel, #gis-import-panel,
+#wms-shp-repair-panel, #wms-topology-panel, #jat-panel,
+#bhunaksha-compact-tool .bn-panel, .prt-panel, #feature-info-popup {
+    color-scheme: light !important;
+    background: #fff !important;
+    color: #1d2430 !important;
+}
+
+#stage14-panel input, #stage14-panel select, #stage14-panel textarea,
+#dynamic-style-editor-panel input, #dynamic-style-editor-panel select,
+#dynamic-style-editor-panel textarea, #stage16-map-services-panel input,
+#stage16-map-services-panel select, #stage16-map-services-panel textarea,
+#stage6-search-panel input, #stage6-search-panel select, #stage6-search-panel textarea,
+#msd-panel input, #msd-panel select, #msd-panel textarea,
+#stage17-export-panel input, #stage17-export-panel select, #stage17-export-panel textarea,
+#gis-import-panel input, #gis-import-panel select, #gis-import-panel textarea,
+#wms-shp-repair-panel input, #wms-shp-repair-panel select, #wms-shp-repair-panel textarea,
+#wms-topology-panel input, #wms-topology-panel select, #wms-topology-panel textarea,
+#jat-panel input, #jat-panel select, #jat-panel textarea,
+#bhunaksha-compact-tool .bn-panel input, #bhunaksha-compact-tool .bn-panel select,
+#bhunaksha-compact-tool .bn-panel textarea, .prt-panel input, .prt-panel select,
+.prt-panel textarea, #feature-info-popup input, #feature-info-popup select,
+#feature-info-popup textarea {
+    color-scheme: light !important;
+    background-color: #fff !important;
+    color: #1d2430 !important;
+}
+
+.s14-head, .dse-head, .stage16-header, #stage6-search-panel .s6-header,
+#msd-panel .mh, .s17-head, .gis-imp-head, .wsr-head, .wte-head,
+#jat-header, #bhunaksha-compact-tool .bn-header, .prt-panel-header,
+#feature-info-popup .fp-header {
+    background: #eff6ff !important;
+    background-image: none !important;
+    color: #1e3a8a !important;
+    border-bottom: 1px solid #dbeafe !important;
+}
+
+.s14-head *, .dse-head *, .stage16-header *,
+#stage6-search-panel .s6-header *, #msd-panel .mh *, .s17-head *,
+.gis-imp-head *, .wsr-head *, .wte-head *, #jat-header *,
+#bhunaksha-compact-tool .bn-header *, .prt-panel-header *,
+#feature-info-popup .fp-header * {
+    color: #1e3a8a !important;
+}
+
+#msd-panel .mh button, .s14-head button, .dse-head button,
+.stage16-header button, #stage6-search-panel .s6-header button,
+.s17-head button, .gis-imp-head button, .wsr-head button,
+.wte-head button, #jat-header button,
+#bhunaksha-compact-tool .bn-header button, .prt-panel-header button,
+#stage14-panel .s14-close, #dynamic-style-editor-panel .dse-close,
+#feature-info-popup .fp-header button {
+    color: #1e3a8a !important;
+    background: transparent !important;
+}
+
 #fp-toast {
     background: #f1f5f9 !important;
     color: #1d2430 !important;
@@ -667,7 +760,7 @@ body.drag-edit-mode .draggable-control {
 }
 
 #lm3-panel .lm3-ph-title {
-    order: 1 !important;
+    order: 1;
     min-width: 0;
     font-size: 13px !important;
     overflow: hidden;
@@ -675,15 +768,13 @@ body.drag-edit-mode .draggable-control {
     white-space: nowrap;
 }
 
-#lm3-panel .lm3-ph-icon { order: 0 !important; }
 #lm3-panel .lm3-ph { min-height: 40px !important; padding: 6px 8px !important; gap: 5px !important; }
 #lm3-panel .lm3-ph svg { width: 16px; height: 16px; }
-#lm3-panel .lm3-ph-n { order: 3 !important; font-size: 10px !important; }
-#lm3-panel .lm3-ph .tm-panel-actions { display: inline-flex !important; order: 4 !important; margin-left: 0 !important; }
+#lm3-panel .lm3-ph-n { order: 2; font-size: 10px !important; }
 
 #lm3-panel .lm3-savedot {
     position: static !important;
-    order: 2 !important;
+    order: 3;
     margin-left: 0;
     padding: 3px 6px;
     border: 1px solid #bbf7d0;
@@ -695,7 +786,7 @@ body.drag-edit-mode .draggable-control {
     white-space: nowrap;
 }
 
-#lm3-panel .lm3-ph-close { flex: 0 0 28px; min-height: 28px !important; padding: 0 !important; }
+#lm3-panel .lm3-ph-close { order: 4; flex: 0 0 28px; min-height: 28px !important; padding: 0 !important; }
 #lm3-panel .lm3-tb { gap: 4px !important; padding: 5px 8px !important; }
 #lm3-panel .lm3-tb-btn { min-height: 28px !important; padding: 4px 6px !important; font-size: 11px !important; }
 #lm3-panel .lm3-scroll { padding: 0 !important; }
@@ -724,6 +815,11 @@ body.drag-edit-mode .draggable-control {
     gap: 4px !important;
     flex: 0 0 auto !important;
     margin-left: auto !important;
+}
+
+#lm3-panel .tm-panel-actions {
+    order: 4 !important;
+    margin-left: 0 !important;
 }
 
 .tm-manager-minimize {
@@ -853,7 +949,7 @@ body.drag-edit-mode .ctrl-badge {
 #toolbar-toggle {
     position: fixed;
     bottom: 12px;
-    right: 76px;
+    right: 12px;
     z-index: 40001;
     width: 44px;
     height: 44px;
@@ -877,9 +973,9 @@ body.drag-edit-mode .ctrl-badge {
 #tool-manager-panel {
     position: fixed;
     bottom: 66px;
-    right: 76px;
+    right: 12px;
     z-index: 40002;
-    width: 264px;
+    width: 320px !important;
     max-width: calc(100vw - 24px);
     max-height: calc(100vh - 100px);
     background: var(--ui-bg, white);
@@ -932,6 +1028,13 @@ body.drag-edit-mode .ctrl-badge {
     background: rgba(255,255,255,.18);
     color: white;
     cursor: pointer;
+}
+
+.tm-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
 }
 
 .tm-body {
@@ -1034,27 +1137,6 @@ body.drag-edit-mode .ctrl-badge {
     flex-shrink: 0;
 }
 
-.tm-theme-row {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 8px;
-    padding: 8px 10px 0;
-    color: var(--ui-text, #1d2430);
-    font: 600 11px system-ui, sans-serif;
-}
-
-#tool-manager-panel .tm-theme-row select {
-    width: 100%;
-    min-height: 32px;
-    padding: 5px 8px;
-    border: 1px solid var(--ui-border, #d7dce3);
-    border-radius: 7px;
-    background: var(--ui-bg, #fff);
-    color: var(--ui-text, #1d2430);
-    font: 12px system-ui, sans-serif;
-}
-
 .tm-footer-btn {
     flex: 1;
     min-width: 0;
@@ -1075,6 +1157,95 @@ body.drag-edit-mode .ctrl-badge {
 
 .tm-footer-btn--danger {
     color: #dc2626;
+}
+
+.tm-theme-control {
+    position: relative;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px 10px;
+    border-top: 1px solid var(--ui-border-soft, #e9edf2);
+    background: var(--ui-bg, white);
+    flex-shrink: 0;
+}
+
+.tm-theme-control label {
+    color: var(--ui-text-muted, #64748b);
+    font: 700 10px system-ui, sans-serif;
+}
+
+.tm-theme-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 32px;
+    padding: 5px 8px;
+    border: 1px solid var(--ui-border, #d7dce3);
+    border-radius: 6px;
+    background: var(--ui-bg, white);
+    color: var(--ui-text, #1d2430);
+    font: 600 11px system-ui, sans-serif;
+    text-align: left;
+    cursor: pointer;
+}
+
+.tm-theme-trigger:focus-visible,
+.tm-theme-option:focus-visible {
+    outline: 2px solid var(--ui-accent, #1f6feb);
+    outline-offset: 1px;
+}
+
+.tm-theme-chevron {
+    flex: 0 0 auto;
+    margin-left: 8px;
+    transition: transform .15s ease;
+}
+
+.tm-theme-control.is-open .tm-theme-chevron {
+    transform: rotate(180deg);
+}
+
+.tm-theme-options {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: calc(100% + 4px);
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid var(--ui-border, #d7dce3);
+    border-radius: 8px;
+    background: var(--ui-bg, white);
+    box-shadow: 0 4px 16px rgba(16, 24, 40, .2);
+}
+
+.tm-theme-options[hidden] {
+    display: none !important;
+}
+
+.tm-theme-option {
+    flex: 0 0 auto;
+    min-height: 32px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--ui-text, #1d2430);
+    font: 600 11px/1.3 system-ui, sans-serif;
+    text-align: left;
+    cursor: pointer;
+}
+
+.tm-theme-option:hover,
+.tm-theme-option[aria-selected="true"] {
+    background: var(--ui-bg-subtle, #f3f7fc);
 }
 
 #drag-mode-banner {
@@ -1109,33 +1280,33 @@ body.drag-edit-mode #drag-mode-banner {
 
     .map-tool-launcher,
     .map-tool-launcher.ol-zoom button {
-        width: 44px !important;
-        height: 44px !important;
-        min-width: 44px !important;
-        min-height: 44px !important;
+        width: 40px !important;
+        height: 40px !important;
+        min-width: 40px !important;
+        min-height: 40px !important;
     }
 
     .map-tool-launcher.ol-zoom {
-        width: 44px !important;
+        width: 40px !important;
         height: auto !important;
     }
 
-    .map-tool-launcher.ol-zoom button { font-size: 18px !important; }
+    .map-tool-launcher.ol-zoom button { font-size: 17px !important; }
 
     #toolbar-toggle {
         width: 40px;
         height: 40px;
         font-size: 18px;
-        bottom: 8px;
-        right: 72px;
+        bottom: 12px;
+        right: 12px;
     }
 
     #tool-manager-panel {
         bottom: 56px;
         left: auto;
-        right: 72px;
-        width: calc(100vw - 80px);
-        max-width: none;
+        right: 12px;
+        width: min(280px, calc(100vw - 24px)) !important;
+        max-width: calc(100vw - 24px) !important;
     }
 
     #drag-mode-banner {
@@ -1158,12 +1329,12 @@ body.drag-edit-mode #drag-mode-banner {
 @media (max-height: 680px) {
     #toolbar-toggle {
         right: 12px;
-        bottom: 60px;
+        bottom: 12px;
     }
     #tool-manager-panel {
         right: 12px;
-        bottom: 108px;
-        max-height: calc(100vh - 124px);
+        bottom: 56px;
+        max-height: calc(100vh - 72px);
     }
 }
 
@@ -1179,7 +1350,6 @@ body.drag-edit-mode #drag-mode-banner {
     .map-tool-launcher.ol-zoom { width: 32px !important; }
     .map-tool-launcher.ol-zoom button { font-size: 15px !important; }
 }
-
 `;
 
         document.head.appendChild(style);
@@ -1456,14 +1626,9 @@ body.drag-edit-mode #drag-mode-banner {
         if (!actions) {
             actions = document.createElement('div');
             actions.className = 'tm-panel-actions';
+            header.appendChild(actions);
         }
-        if (header.parentElement && header.parentElement.id === 'lm3-panel') {
-            actions.append(minimize, close);
-            header.insertBefore(actions, header.firstElementChild);
-        } else {
-            if (!actions.parentNode) header.appendChild(actions);
-            actions.append(minimize, close);
-        }
+        actions.append(minimize, close);
     }
 
     function syncManagedPanels() {
@@ -1645,9 +1810,6 @@ body.drag-edit-mode #drag-mode-banner {
 
             capturePanelStyles(panelElement);
             const trigger = entry.control.getBoundingClientRect();
-            const viewportHeight = window.visualViewport
-                ? window.visualViewport.height
-                : window.innerHeight;
             const compact = window.innerWidth <= 600;
             const padding = compact ? 8 : 12;
             const gap = 8;
@@ -1657,11 +1819,9 @@ body.drag-edit-mode #drag-mode-banner {
             const maxPanelWidth = entry.id === 'layers'
                 ? (compact ? 260 : 300)
                 : (compact ? 280 : 320);
-            const width = compact
-                ? Math.max(0, window.innerWidth - padding * 2)
-                : Math.min(maxPanelWidth, placeRight ? availableRight : availableLeft);
+            const width = Math.min(maxPanelWidth, placeRight ? availableRight : availableLeft);
             const preferredLeft = placeRight ? trigger.right + gap : trigger.left - width - gap;
-            const left = compact ? padding : Math.min(
+            const left = Math.min(
                 Math.max(padding, preferredLeft),
                 Math.max(padding, window.innerWidth - width - padding)
             );
@@ -1672,7 +1832,7 @@ body.drag-edit-mode #drag-mode-banner {
             setPanelStyle(panelElement, 'width', Math.round(width) + 'px');
             setPanelStyle(panelElement, 'max-width', 'calc(100vw - ' + (padding * 2) + 'px)');
             if (!panelElement.classList.contains('tm-panel-minimized')) {
-                setPanelStyle(panelElement, 'max-height', Math.max(0, viewportHeight - padding * 2) + 'px');
+                setPanelStyle(panelElement, 'max-height', 'calc(100vh - ' + (padding * 2) + 'px)');
             } else {
                 const original = panelOriginalStyles.get(panelElement) || {};
                 const saved = original['max-height'];
@@ -1682,8 +1842,8 @@ body.drag-edit-mode #drag-mode-banner {
             setPanelStyle(panelElement, 'margin', '0');
             setPanelStyle(panelElement, 'z-index', '31000');
             const panelHeight = panelElement.getBoundingClientRect().height;
-            const maxTop = Math.max(padding, viewportHeight - panelHeight - padding);
-            const top = compact ? padding : Math.min(Math.max(padding, trigger.top), maxTop);
+            const maxTop = Math.max(padding, window.innerHeight - panelHeight - padding);
+            const top = Math.min(Math.max(padding, trigger.top), maxTop);
             setPanelStyle(panelElement, 'top', Math.round(top) + 'px');
         });
     }
@@ -2060,6 +2220,7 @@ body.drag-edit-mode #drag-mode-banner {
     }
 
     function closePanel() {
+        closeThemeMenu(false);
         panelOpen = false;
         panel.classList.remove('open');
     }
@@ -2170,16 +2331,29 @@ body.drag-edit-mode #drag-mode-banner {
                     type="button" aria-label="Close">✕</button>
             </div>
             <div class="tm-body"></div>
-            <div class="tm-theme-row">
-                <label for="tm-theme-select">Tool panel theme</label>
-                <select id="tm-theme-select" aria-label="Tool panel theme">
-                    <option value="original">Original theme</option>
-                    <option value="sunlight">Sunlight</option>
-                    <option value="dark">Dark</option>
-                    <option value="ocean">Ocean</option>
-                    <option value="forest">Forest</option>
-                    <option value="high-contrast">High Contrast</option>
-                </select>
+            <div class="tm-theme-control">
+                <span class="tm-theme-label" id="tm-panel-theme-label">Panel theme</span>
+                <button id="tm-panel-theme" class="tm-theme-trigger" type="button"
+                    aria-haspopup="listbox" aria-expanded="false"
+                    aria-controls="tm-panel-theme-options">
+                    <span class="tm-theme-value">Original theme</span>
+                    <span class="tm-theme-chevron" aria-hidden="true">⌄</span>
+                </button>
+                <div id="tm-panel-theme-options" class="tm-theme-options"
+                    role="listbox" aria-labelledby="tm-panel-theme-label" hidden>
+                    <div class="tm-theme-option" role="option" tabindex="-1"
+                        data-theme="original" aria-selected="true">Original theme</div>
+                    <div class="tm-theme-option" role="option" tabindex="-1"
+                        data-theme="sunlight" aria-selected="false">Sunlight</div>
+                    <div class="tm-theme-option" role="option" tabindex="-1"
+                        data-theme="high-contrast" aria-selected="false">High contrast</div>
+                    <div class="tm-theme-option" role="option" tabindex="-1"
+                        data-theme="dark" aria-selected="false">Dark</div>
+                    <div class="tm-theme-option" role="option" tabindex="-1"
+                        data-theme="ocean" aria-selected="false">Ocean</div>
+                    <div class="tm-theme-option" role="option" tabindex="-1"
+                        data-theme="forest" aria-selected="false">Forest</div>
+                </div>
             </div>
             <div class="tm-footer">
                 <button class="tm-footer-btn tm-footer-btn--accent"
@@ -2193,12 +2367,62 @@ body.drag-edit-mode #drag-mode-banner {
 
         document.body.appendChild(panel);
 
-        themeSelect = panel.querySelector('#tm-theme-select');
-        themeSelect.addEventListener('change', () => applyPanelTheme(themeSelect.value));
-        let savedTheme = 'sunlight';
+        themeTrigger = panel.querySelector('#tm-panel-theme');
+        themeMenu = panel.querySelector('#tm-panel-theme-options');
+        themeControl = panel.querySelector('.tm-theme-control');
+        themeOptionItems = Array.from(themeMenu.querySelectorAll('.tm-theme-option'));
+        themeTrigger.addEventListener('click', () => {
+            if (themeMenu.hidden) openThemeMenu(false);
+            else closeThemeMenu(false);
+        });
+        themeTrigger.addEventListener('keydown', event => {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                openThemeMenu(true);
+            } else if (event.key === 'Escape') {
+                closeThemeMenu(false);
+            }
+        });
+        themeOptionItems.forEach((item, index) => {
+            item.addEventListener('click', () => {
+                applyPanelTheme(item.dataset.theme);
+                closeThemeMenu(true);
+            });
+            item.addEventListener('keydown', event => {
+                if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    focusThemeOption(index + 1);
+                } else if (event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    focusThemeOption(index - 1);
+                } else if (event.key === 'Home') {
+                    event.preventDefault();
+                    focusThemeOption(0);
+                } else if (event.key === 'End') {
+                    event.preventDefault();
+                    focusThemeOption(themeOptionItems.length - 1);
+                } else if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    item.click();
+                } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    closeThemeMenu(true);
+                }
+            });
+        });
+        document.addEventListener('click', event => {
+            if (themeControl && !themeControl.contains(event.target)) {
+                closeThemeMenu(false);
+            }
+        });
+        themeControl.addEventListener('focusout', event => {
+            if (!event.relatedTarget || !themeControl.contains(event.relatedTarget)) {
+                closeThemeMenu(false);
+            }
+        });
+        let savedTheme = 'original';
         try {
-            const storedTheme = localStorage.getItem(THEME_KEY);
-            if (PANEL_THEMES[storedTheme]) savedTheme = storedTheme;
+            savedTheme = localStorage.getItem(THEME_KEY) || 'original';
         } catch (error) {}
         applyPanelTheme(savedTheme, false);
 
@@ -2218,13 +2442,17 @@ body.drag-edit-mode #drag-mode-banner {
         managerMinimize.addEventListener('click', event => {
             event.preventDefault();
             event.stopPropagation();
+            closeThemeMenu(false);
             const minimized = panel.classList.toggle('tm-panel-minimized');
             managerMinimize.textContent = minimized ? '□' : '−';
             managerMinimize.title = minimized ? 'Restore panel' : 'Minimize panel';
             managerMinimize.setAttribute('aria-label', minimized ? 'Restore panel' : 'Minimize panel');
             managerMinimize.setAttribute('aria-expanded', String(!minimized));
         });
-        managerHeader.insertBefore(managerMinimize, managerClose);
+        const managerHeaderActions = document.createElement('div');
+        managerHeaderActions.className = 'tm-header-actions';
+        managerHeaderActions.append(managerMinimize, managerClose);
+        managerHeader.appendChild(managerHeaderActions);
 
         const banner = document.createElement('div');
         banner.id = 'drag-mode-banner';
@@ -2350,10 +2578,6 @@ body.drag-edit-mode #drag-mode-banner {
             }
         });
     });
-
-    if (window.visualViewport) {
-        window.visualViewport.addEventListener('resize', schedulePanelLayout);
-    }
 
     document.addEventListener('click', event => {
         const target = event.target;
