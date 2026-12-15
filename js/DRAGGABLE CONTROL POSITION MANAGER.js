@@ -25,8 +25,8 @@
     const VIS_KEY = 'map-ctrl-visibility-v3';
     const LAYOUT_KEY = 'map-ctrl-default-layout-v4';
     const THEME_KEY = 'map-tool-panel-theme-v1';
-    const THEME_PANEL_SELECTOR = ':is(.tm-tool-panel,#tool-manager-panel,#stage14-panel,#dynamic-style-editor-panel,#stage16-map-services-panel,#stage6-search-panel,#msd-panel,#stage17-export-panel,#gis-import-panel,#wms-shp-repair-panel,#wms-topology-panel,#jat-panel,#bhunaksha-compact-tool .bn-panel,.prt-panel,#prt-designer,#wms-team-tracker-panel,.wtt-panel,#lm3-panel,.s16-root,#stage16-coordinate-hud,.stage15-north-symbol,#feature-info-popup,#popup,.ol-popup,.ol-popup-content,#popup-content,.popup-content,.feature-popup,.feature-popup-content)';
-    const THEME_LAUNCHER_SELECTOR = ':is(.map-tool-launcher,.ol-zoom button,.geolocate-button,#toolbar-toggle,#stage14-measure-button,#stage6-search-button,#dynamic-style-open-button,#stage16-map-services-button,#stage17-export-button,#gis-import-button,#wms-shp-repair-button,#wms-topology-button,#wms-team-tracker-button,#jat-join-button,#msd-toggle-btn,#lm3-btn)';
+    const THEME_PANEL_SELECTOR = ':is(.tm-tool-panel,#tool-manager-panel,#stage14-panel,#dynamic-style-editor-panel,#stage16-map-services-panel,#stage6-search-panel,#msd-panel,#stage17-export-panel,#gis-import-panel,#wms-shp-repair-panel,#wms-topology-panel,#jat-panel,#bhunaksha-compact-tool .bn-panel,.prt-panel,#prt-designer,#wms-team-tracker-panel,.wtt-panel,#lm3-panel,.s16-root,#stage16-coordinate-hud,.stage15-north-symbol,#feature-info-popup,#popup,.ol-popup,.ol-popup-content,#popup-content,.popup-content,.feature-popup,.feature-popup-content,#map-help-credits)';
+    const THEME_LAUNCHER_SELECTOR = ':is(.map-tool-launcher:not(.ol-zoom),.ol-zoom button,.ol-attribution button,.geolocate-button,#toolbar-toggle,#stage14-measure-button,#stage6-search-button,#dynamic-style-open-button,#stage16-map-services-button,#stage17-export-button,#gis-import-button,#wms-shp-repair-button,#wms-topology-button,#wms-team-tracker-button,#jat-join-button,#msd-toggle-btn,#lm3-btn)';
     const PANEL_THEMES = {
         sunlight: {
             scheme: 'light', panel: '#fff8eb', surface: '#eef2f7', hover: '#e2eaf5',
@@ -179,6 +179,19 @@ html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.tm-panel-hea
 }
 html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.tm-panel-header,.tm-header,.s14-head,.dse-head,.stage16-header,.s6-header,.mh,.s17-head,.gis-imp-head,.prt-panel-header,.bn-header,.wte-head,#jat-header,.lm3-ph,.wtt-head,.fp-header,.s16-bar) * {
   color:${colors.headerText} !important;
+}
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.s6-header,#jat-header) .s6-header-icon {
+  background:${colors.accent} !important; color:${colors.accentText} !important;
+}
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.s6-header,#jat-header) .s6-header-icon svg {
+  color:${colors.accentText} !important; stroke:${colors.accentText} !important;
+}
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.tm-panel-header,.tm-header,.s14-head,.dse-head,.stage16-header,.s6-header,.mh,.s17-head,.gis-imp-head,.prt-panel-header,.bn-header,.wte-head,#jat-header,.lm3-ph,.wtt-head,.fp-header,.s16-bar) button {
+  background-color:${colors.button} !important; color:${colors.buttonText} !important;
+  border-color:${colors.buttonBorder} !important;
+}
+html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.tm-panel-header,.tm-header,.s14-head,.dse-head,.stage16-header,.s6-header,.mh,.s17-head,.gis-imp-head,.prt-panel-header,.bn-header,.wte-head,#jat-header,.lm3-ph,.wtt-head,.fp-header,.s16-bar) button * {
+  color:inherit !important;
 }
 html[data-tool-panel-theme="${theme}"] ${THEME_PANEL_SELECTOR} :is(.tm-body,.s14-body,.dse-body,.stage16-tab-content,.s6-content,.s17-body,.gis-imp-body,.bn-body,.wte-body,.prt-body,.prt-panel-body,.tm-footer,.wtt-body,#jat-content,.s16-tbx,.s16-psc,.fp-body) {
   background-color:${colors.panel} !important; color:${colors.text} !important; border-color:${colors.soft} !important;
@@ -387,20 +400,20 @@ html[data-tool-panel-theme="${theme}"] ${THEME_LAUNCHER_SELECTOR} svg { color:${
         zoom: { top: 12, left: 12 },
         geolocate: { top: 112, left: 12 },
         measure: { top: 164, left: 12 },
-        search: { top: 216, left: 12 },
-        import: { top: 268, left: 12 },
-        'style-btn': { top: 320, left: 12 },
-        msd: { top: 372, left: 12 },
-        stage17: { top: 424, left: 12 },
-        'join-attributes': { top: 476, left: 12 },
-        'topology-error-tool': { top: 528, left: 12 },
-        'shapefile-repair': { top: 580, left: 12 },
-        bhunaksha: { top: 182, right: 12 },
+        search: { top: 212, left: 12 },
+        import: { top: 260, left: 12 },
+        'style-btn': { top: 312, left: 12 },
+        msd: { top: 360, left: 12 },
+        stage17: { top: 408, left: 12 },
+        'join-attributes': { top: 460, left: 12 },
+        'topology-error-tool': { top: 512, left: 12 },
+        'shapefile-repair': { top: 564, left: 12 },
+        bhunaksha: { top: 180, right: 12 },
         north: { top: 12, right: 12 },
-        layers: { top: 78, right: 12 },
-        stage16: { top: 130, right: 12 },
-        'plot-report': { top: 234, right: 12 },
-        'auto-tool-wms-team-tracker-button': { top: 286, right: 12 },
+        layers: { top: 76, right: 12 },
+        stage16: { top: 128, right: 12 },
+        'plot-report': { top: 232, right: 12 },
+        'auto-tool-wms-team-tracker-button': { top: 284, right: 12 },
         coords: { bottom: 14, left: 14 }
     };
 
@@ -423,34 +436,47 @@ html[data-tool-panel-theme="${theme}"] ${THEME_LAUNCHER_SELECTOR} svg { color:${
     function applyDefaultPosition(cfg) {
         if (cfg && DEFAULT_POSITION_OVERRIDES[cfg.id]) {
             const ultraCompact = window.innerHeight <= 520;
-            const compact = window.innerWidth <= 600 || window.innerHeight <= 720;
+            const narrow = window.innerWidth <= 600;
+            const compact = narrow || window.innerHeight <= 720;
             const desktop = DEFAULT_POSITION_OVERRIDES[cfg.id];
             const compactPositions = {
                 zoom: { top: 12, left: 12 },
-                geolocate: { top: 104, left: 12 },
-                measure: { top: 148, left: 12 },
-                search: { top: 192, left: 12 },
-                import: { top: 236, left: 12 },
-                'style-btn': { top: 280, left: 12 },
-                msd: { top: 324, left: 12 },
-                stage17: { top: 368, left: 12 },
-                'join-attributes': { top: 412, left: 12 },
-                'topology-error-tool': { top: 456, left: 12 },
-                'shapefile-repair': { top: 500, left: 12 },
+                geolocate: { top: narrow ? 112 : 104, left: 12 },
+                measure: { top: narrow ? 164 : 152, left: 12 },
+                search: { top: narrow ? 216 : 200, left: 12 },
+                import: { top: narrow ? 268 : 248, left: 12 },
+                'style-btn': { top: narrow ? 320 : 296, left: 12 },
+                msd: { top: narrow ? 372 : 344, left: 12 },
+                stage17: { top: narrow ? 424 : 392, left: 12 },
+                'join-attributes': { top: narrow ? 476 : 440, left: 12 },
+                'topology-error-tool': { top: narrow ? 528 : 488, left: 12 },
+                'shapefile-repair': { top: narrow ? 580 : 536, left: 12 },
+                north: { top: 12, right: 12 },
+                layers: { top: narrow ? 68 : 76, right: 12 },
+                stage16: { top: narrow ? 120 : 124, right: 12 },
+                bhunaksha: { top: narrow ? 172 : 172, right: 12 },
+                'plot-report': { top: narrow ? 224 : 220, right: 12 },
+                'auto-tool-wms-team-tracker-button': { top: narrow ? 272 : 268, right: 12 },
                 coords: { bottom: 14, left: 56 }
             };
             const ultraCompactPositions = {
                 zoom: { top: 12, left: 12 },
                 geolocate: { top: 88, left: 12 },
-                measure: { top: 124, left: 12 },
-                search: { top: 160, left: 12 },
-                import: { top: 196, left: 12 },
-                'style-btn': { top: 232, left: 12 },
-                msd: { top: 268, left: 12 },
-                stage17: { top: 304, left: 12 },
-                'join-attributes': { top: 340, left: 12 },
-                'topology-error-tool': { top: 376, left: 12 },
-                'shapefile-repair': { top: 412, left: 12 },
+                measure: { top: 128, left: 12 },
+                search: { top: 168, left: 12 },
+                import: { top: 208, left: 12 },
+                'style-btn': { top: 248, left: 12 },
+                msd: { top: 288, left: 12 },
+                stage17: { top: 328, left: 12 },
+                'join-attributes': { top: 368, left: 12 },
+                'topology-error-tool': { top: 408, left: 12 },
+                'shapefile-repair': { top: 448, left: 12 },
+                north: { top: 12, right: 12 },
+                layers: { top: narrow ? 68 : 76, right: 12 },
+                stage16: { top: narrow ? 108 : 116, right: 12 },
+                bhunaksha: { top: narrow ? 148 : 156, right: 12 },
+                'plot-report': { top: narrow ? 188 : 196, right: 12 },
+                'auto-tool-wms-team-tracker-button': { top: narrow ? 228 : 236, right: 12 },
                 coords: { bottom: 14, left: 48 }
             };
             cfg.defaults = Object.assign({}, ultraCompact && ultraCompactPositions[cfg.id]
@@ -482,7 +508,14 @@ html[data-tool-panel-theme="${theme}"] ${THEME_LAUNCHER_SELECTOR} svg { color:${
         applyDefaultPosition(CONTROLS[index >= 0 ? index : CONTROLS.length - 1]);
     });
 
-    window.MapToolRegistry = CONTROLS;
+    function publishToolRegistry() {
+        window.MapToolRegistry = CONTROLS;
+        document.dispatchEvent(new CustomEvent('map-tool-registry-updated', {
+            detail: { tools: CONTROLS }
+        }));
+    }
+
+    publishToolRegistry();
 
     // --------------------------------------------------------
     // STATE
@@ -1395,14 +1428,14 @@ body.drag-edit-mode #drag-mode-banner {
         delete visibility['style-control'];
 
         try {
-            if (localStorage.getItem(LAYOUT_KEY) !== 'ordered-tool-stacks-v2') {
+            if (localStorage.getItem(LAYOUT_KEY) !== 'ordered-tool-stacks-v3') {
                 [
                     'zoom', 'geolocate', 'measure', 'search', 'import', 'style-btn',
                     'msd', 'stage17', 'join-attributes', 'topology-error-tool',
                     'shapefile-repair', 'north', 'layers', 'stage16', 'bhunaksha',
-                    'plot-report'
+                    'plot-report', 'auto-tool-wms-team-tracker-button'
                 ].forEach(id => { delete positions[id]; });
-                localStorage.setItem(LAYOUT_KEY, 'ordered-tool-stacks-v2');
+                localStorage.setItem(LAYOUT_KEY, 'ordered-tool-stacks-v3');
             }
         } catch (error) {}
     }
@@ -1471,6 +1504,7 @@ body.drag-edit-mode #drag-mode-banner {
     }
 
     function discoverUnregisteredButtons() {
+        let registryChanged = false;
         const managedElements = new Set(
             Array.from(elements.values()).map(entry => entry.el)
         );
@@ -1513,12 +1547,14 @@ body.drag-edit-mode #drag-mode-banner {
                 autoDetected: true
             };
             CONTROLS.push(cfg);
+            registryChanged = true;
             markControlAppearance(element, cfg);
             managedElements.add(element);
             elements.set(id, { el: element, cfg });
         });
 
-        window.MapToolRegistry = CONTROLS;
+        if (registryChanged) publishToolRegistry();
+        else window.MapToolRegistry = CONTROLS;
     }
 
     const PANEL_STYLE_PROPERTIES = [
@@ -2631,7 +2667,7 @@ body.drag-edit-mode #drag-mode-banner {
             }
             applyDefaultPosition(CONTROLS[index >= 0 ? index : CONTROLS.length - 1]);
 
-            window.MapToolRegistry = CONTROLS;
+            publishToolRegistry();
             scheduleRefresh();
 
             if (panelOpen) refreshPanel();
